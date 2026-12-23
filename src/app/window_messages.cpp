@@ -43,7 +43,7 @@ void BrowserWindow::OnUiMessage(const json& m) {
   } else if (type == "activateTab") {
     Activate(id());
   } else if (type == "closeTab") {
-    CloseTab(id());
+    UserCloseTab(id());
   } else if (type == "moveTab") {
     MoveTab(id(), m.at("index"));
   } else if (type == "tabAction") {
@@ -119,7 +119,7 @@ void BrowserWindow::TabAction(int id, const std::string& action) {
   else if (action == "mute") tab->SetMuted(!tab->muted());
   else if (action == "duplicate") Duplicate(id);
   else if (action == "reload") tab->Reload(false);
-  else if (action == "close") CloseTab(id);
+  else if (action == "close") UserCloseTab(id);
   else if (action == "new") AddTab(index + 1);
   else if (action == "close-others" || action == "close-right") {
     std::vector<int> doomed;
@@ -434,7 +434,8 @@ void BrowserWindow::ShowPageMenu(Tab* tab, ICoreWebView2ContextMenuRequestedEven
   static const std::set<std::string> kHidden = {"openLinkInNewWindow", "share",       "webSelect",      "webCapture",
                                                 "magnifyImage",        "copilot",     "createQrCode",   "searchWeb",
                                                 "visualSearch",        "addToCollections", "openInImmersiveReader",
-                                                "readAloud",           "translate",   "smartExplore",   "openLinkAs"};
+                                                "readAloud",           "translate",   "smartExplore",   "openLinkAs",
+                                                "sendTabToSelf"};
   std::function<void(ICoreWebView2ContextMenuItemCollection*)> add = [&](ICoreWebView2ContextMenuItemCollection* list) {
     UINT32 count = 0;
     list->get_Count(&count);

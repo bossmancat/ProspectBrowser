@@ -246,8 +246,11 @@ input.addEventListener('pointerup', () => {
   selectOnRelease = false;
 });
 input.addEventListener('blur', () => {
-  // Clicking a suggestion or switching windows also ends up here; the text stays for the latter.
-  if (!document.hasFocus()) return closeList();
+  // The overlay takes the focus when a suggestion is clicked, just before it reports the click.
+  if (!document.hasFocus()) {
+    setTimeout(() => document.activeElement === input && document.hasFocus() || closeList(), 250);
+    return;
+  }
   revert();
   stopEditing();
 });

@@ -148,7 +148,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int) {
   std::wstring args = command_line;
   folder = DefaultInstallFolder();
   if (size_t at = args.find(L"/D="); at != args.npos) {  // last argument, may contain spaces
-    folder = args.substr(at + 3);
+    std::wstring wanted = args.substr(at + 3);
+    // Shells like to add quotes and a trailing space, which Windows accepts for a folder name but
+    // not in the middle of a path.
+    while (!wanted.empty() && (wanted.back() == L' ' || wanted.back() == L'"')) wanted.pop_back();
+    while (!wanted.empty() && wanted.front() == L'"') wanted.erase(0, 1);
+    if (!wanted.empty()) folder = wanted;
     args.erase(at);
   }
   bool silent = args.find(L"/S") != args.npos;

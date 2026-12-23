@@ -112,12 +112,11 @@ function startDrag(event: PointerEvent, id: number, element: HTMLElement): void 
     }
     offset = Math.min(high, Math.max(low, offset));
     element.style.translate = `${offset}px`;
-    const center = own.left + own.width / 2 + offset;
     target = from;
     for (const p of peers) {
       if (p.e === element) continue;
       const middle = p.box.left + p.box.width / 2;
-      const shift = p.i > from && center > middle ? -own.width : p.i < from && center < middle ? own.width : 0;
+      const shift = p.i > from && own.right + offset > middle ? -own.width : p.i < from && own.left + offset < middle ? own.width : 0;
       p.e.style.translate = shift ? `${shift}px` : '';
       if (shift) target = shift < 0 ? Math.max(target, p.i) : Math.min(target, p.i);
     }

@@ -189,6 +189,11 @@ void App::OpenArguments(const std::vector<std::wstring>& args, bool first_run) {
 void App::CreateEnvironment() {
   auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
   options->put_AllowSingleSignOnUsingOSPrimaryAccount(FALSE);
+  // Without these the engine contacts Microsoft's configuration and SmartScreen servers by itself,
+  // even while IsReputationCheckingRequired is off. Checked with --log-net-log on runtime 150.
+  std::wstring arguments = L"--disable-background-networking --disable-domain-reliability";
+  if (!settings_.smartscreen) arguments += L" --disable-features=msSmartScreenProtection";
+  options->put_AdditionalBrowserArguments(arguments.c_str());
   ComPtr<ICoreWebView2EnvironmentOptions3> o3;
   if (SUCCEEDED(options.As(&o3))) o3->put_IsCustomCrashReportingEnabled(TRUE);  // crash dumps are not sent to Microsoft
   ComPtr<ICoreWebView2EnvironmentOptions5> o5;

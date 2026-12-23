@@ -49,6 +49,7 @@ input[type='checkbox'] { width: 16px; height: 16px; flex: none; accent-color: va
 .settings section { border-top: 1px solid var(--border); padding-bottom: 16px; scroll-margin-top: 72px; }
 .setting { display: flex; align-items: center; gap: 24px; min-height: 48px; padding: 4px 0; }
 .setting .text { flex: 1; min-width: 0; max-width: 68ch; }
+.setting > :last-child { margin-left: auto; }
 .setting .wide { width: 320px; }
 .exceptions .row { padding: 0; }
 .exceptions .row .ellipsis { flex: 1; }

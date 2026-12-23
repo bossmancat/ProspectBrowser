@@ -22,6 +22,11 @@ static constexpr UINT kSendState = WM_APP + 1;
 static constexpr int kParked = -100;
 static constexpr int kMinWidth = 500, kMinHeight = 320;
 
+// For callbacks that may arrive after the window object is gone.
+static bool Alive(HWND hwnd, BrowserWindow* window) {
+  return IsWindow(hwnd) && GetWindowLongPtrW(hwnd, GWLP_USERDATA) == (LONG_PTR)window;
+}
+
 void BrowserWindow::RegisterClasses() {
   WNDCLASSEXW wc{sizeof wc};
   wc.hInstance = GetModuleHandleW(nullptr);
@@ -554,6 +559,25 @@ void BrowserWindow::CloseTab(int id, bool remember) {
   app().SessionChanged();
 }
 
+void BrowserWindow::UserCloseTab(int id) {
+  Tab* tab = Find(id);
+  if (!tab) return;
+  tab->AskUnsaved([this, id, hwnd = hwnd_](bool unsaved) {
+    if (!Alive(hwnd, this)) return;
+    if (!unsaved) return CloseTab(id);
+    if (std::any_of(prompts_.begin(), prompts_.end(), [&](Prompt& p) { return p.tab == id && p.kind == "confirm"; })) return;
+    Activate(id);
+    AddPrompt(id, "confirm",
+              {{"title", "Close this page?"},
+               {"text", "Changes you made may not be saved."},
+               {"accept", "Close page"},
+               {"cancel", "Stay"}},
+              [this, id](const json& value) {
+                if (value == true) CloseTab(id);
+              });
+  });
+}
+
 void BrowserWindow::ReopenClosed() {
   auto& closed = private_ ? closed_ : app().closed_tabs;
   if (closed.empty()) return;
@@ -745,6 +769,9 @@ void BrowserWindow::ShowOverlayPanel(const json& rect, bool focus) {
   overlay_visual_->SetOffsetX((float)-x);
   overlay_visual_->SetOffsetY((float)-y);
   overlay_->SetOffset({x, y});
+  // A child window is not blended with its siblings, so the corners are cut to the panel's shape.
+  int corner = MulDiv(12, GetDpiForWindow(hwnd_), 96);
+  SetWindowRgn(overlay_hwnd_, CreateRoundRectRgn(0, 0, w + 1, h + 1, corner, corner), FALSE);
   SetWindowPos(overlay_hwnd_, HWND_TOP, x, y, w, h, SWP_NOACTIVATE);
   overlay_shown_ = true;
   device_->Commit();
@@ -906,7 +933,7 @@ bool BrowserWindow::OnKey(const KeyPress& k, bool from_page) {
   }
   if (!command) return false;
   if (!k.repeat || repeats) app().Post([this, hwnd = hwnd_, name = std::string(command)] {
-      if (IsWindow(hwnd) && !closing_) Command(name);
+      if (Alive(hwnd, this)) Command(name);
     });
   return true;
 }
@@ -920,7 +947,7 @@ void BrowserWindow::Command(const std::string& name) {
   if (name == "new-tab") AddTab();
   else if (name == "new-window") app().NewWindow(false);
   else if (name == "new-private-window") app().NewWindow(true);
-  else if (name == "close-tab") CloseTab(active_);
+  else if (name == "close-tab") UserCloseTab(active_);
   else if (name == "close-window") Close(false);
   else if (name == "reopen-tab") ReopenClosed();
   else if (name == "next-tab") Activate(tabs_[(index + 1) % count]->id());
@@ -994,7 +1021,8 @@ void BrowserWindow::Command(const std::string& name) {
     // The rest belongs to the UI: focus-address, focus-search, find, menu, downloads, bookmark-page...
     if (fullscreen_) SetWindowFullscreen(false);
     if (name == "clear-data") OpenInternal(Page::Settings);
-    ui_->Focus();
+    // Menus and panels take the focus themselves and give it back to where it was.
+    if (name.starts_with("focus-") || name == "find") ui_->Focus();
     ui_->Post({{"type", "command"}, {"name", name}});
   }
 }

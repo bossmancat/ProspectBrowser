@@ -30,13 +30,12 @@ body { display: flex; flex-direction: column; background: var(--background); }
 .tab.pinned .title, .tab.pinned .close { display: none; }
 .tab.pinned .sound { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; background: var(--surface); }
 .tab.asleep .site-icon, .tab.asleep .icon { opacity: 0.55; }
-.tab .close { opacity: 0; }
-.tab:hover .close, .tab[aria-selected='true'] .close, .tab .close:focus-visible { opacity: 1; }
+.tab:not(:hover, [aria-selected='true']) .close { display: none; }
 .tab.dragging { z-index: 1; background: var(--raised); }
 .tab.shifting { transition: translate var(--quick); }
 @container (max-width: 72px) {
   .title, .sound { display: none; }
-  .tab:not([aria-selected='true']) > .close { display: none; }
+  .tab:not([aria-selected='true']):hover > .close { display: none; }
 }
 .spinner {
   width: 14px;

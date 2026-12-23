@@ -252,6 +252,35 @@ test('bookmarks and find in page', async b => {
   await until('no match is reported', async () => (await count()) === 'No matches');
 });
 
+test('a page with unsaved work is asked before its tab closes', async b => {
+  await b.go(`${A}/plain`);
+  await b.openTab(`${A}/unsaved`);
+  const page = await b.target('/unsaved');
+  await page.eval('1', true); // counts as interaction
+  await b.command('close-tab');
+  await until('the question shows', async () => /may not be saved/.test(await b.panel()));
+  await b.clickPanel('Stay');
+  assert.equal((await b.state()).tabs.length, 2);
+  await b.command('close-tab');
+  await until('it asks again', async () => /may not be saved/.test(await b.panel()));
+  await b.clickPanel('Close page');
+  await until('the tab is gone', async () => (await b.state()).tabs.length === 1);
+});
+
+test('idle tabs go to sleep, tabs with sound do not', async b => {
+  await b.request('setSettings', { suspendMinutes: 1 });
+  await b.go(`${A}/second`);
+  await b.openTab(`${A}/tone`);
+  const page = await b.target('/tone');
+  await page.eval(`(() => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(); g.gain.value = 0.002; o.connect(g).connect(c.destination); o.start(); return c.resume(); })()`, true);
+  await until('sound is noticed', async () => (await b.tab()).audible);
+  await b.command('new-tab');
+  await until('the quiet tab sleeps', async () => (await b.state()).tabs[0].asleep, 130000);
+  assert.equal((await b.state()).tabs[1].asleep, false);
+  await b.send({ type: 'activateTab', id: (await b.state()).tabs[0].id });
+  await until('it wakes up', async () => !(await b.tab()).asleep);
+});
+
 test('session comes back after an exit and after a crash', async b => {
   await b.go(`${A}/plain`);
   await b.openTab(`${A}/second`);

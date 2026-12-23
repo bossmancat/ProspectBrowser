@@ -146,7 +146,7 @@ export function settingsPage(): Page {
       toggle('updateFilters', 'Keep the block lists up to date', 'Downloads the lists from easylist.to every four days.'),
       setting('Block lists', lists, updateButton),
       toggle('smartscreen', 'Check sites with Microsoft Defender SmartScreen',
-        'Warns about known phishing sites and malware. It sends the addresses you visit to Microsoft, so it is off unless you want it.'),
+        'Warns about known phishing sites and malware. It sends the addresses you visit to Microsoft, so it is off unless you want it. Takes effect when Prospect restarts.'),
       toggle('savePasswords', 'Offer to save passwords', 'Stored by the browser engine and encrypted with your Windows account.'),
       toggle('autofill', 'Save and fill form entries')),
     section('Permissions',

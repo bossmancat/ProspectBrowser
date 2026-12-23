@@ -31,6 +31,7 @@ class BrowserWindow {
   void OpenPopup(Tab* from, ICoreWebView2NewWindowRequestedEventArgs* args, bool background);
   void Activate(int id);
   void CloseTab(int id, bool remember = true);
+  void UserCloseTab(int id);  // lets the page object first
   void Close(bool confirmed);
   void ConfirmQuit(int downloads);
   void Command(const std::string& name);

@@ -11,6 +11,8 @@ const pages = {
     <a id=blank target=_blank href=/second>blank</a><a id=file target=_blank href=/slow.bin>file</a>`,
   '/child': `<title>Child</title><script>opener.postMessage('token','*');setTimeout(close,300)</script>`,
   '/media': '<title>Media</title><p>media</p>',
+  '/unsaved': `<title>Unsaved</title><script>onbeforeunload=e=>{e.preventDefault()}</script><p>draft</p>`,
+  '/tone': '<title>Tone</title><p>tone</p>',
   '/bridge': '<title>Bridge</title><p>bridge</p>',
 };
 

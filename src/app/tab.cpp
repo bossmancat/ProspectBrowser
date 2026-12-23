@@ -84,7 +84,7 @@ json Tab::ToJson() const {
             {"muted", muted_},
             {"pinned", pinned},
             {"asleep", suspended_ || (!to_load_.empty() && !controller_ && !creating_)},
-            {"canGoBack", can_back_},
+            {"canGoBack", page_ == Page::Certificate ? CoversDocument() : can_back_},
             {"canGoForward", can_forward_},
             {"security", SecurityState()},
             {"blocked", blocked_},
@@ -180,7 +180,21 @@ void Tab::Stop() {
   if (loading_ && page_ != Page::Web) pending_url_.clear();
 }
 void Tab::GoBack() {
-  if (web_) web_->GoBack();
+  if (!web_) return;
+  if (page_ == Page::Certificate && CoversDocument()) {
+    // The refused site never replaced the previous page, so that page is still there.
+    url_ = GetText(web_.Get(), &ICoreWebView2::get_Source);
+    std::string title = GetText(web_.Get(), &ICoreWebView2::get_DocumentTitle);
+    title_ = title.empty() ? url_ : title;
+    page_ = Page::Web;
+    OnFavicon();
+    window_->TabPageChanged(this);
+    return;
+  }
+  web_->GoBack();
+}
+bool Tab::CoversDocument() const {
+  return page_ == Page::Certificate && web_ && GetText(web_.Get(), &ICoreWebView2::get_Source) != "about:blank";
 }
 void Tab::GoForward() {
   if (web_) web_->GoForward();
@@ -208,17 +222,25 @@ void Tab::SetMuted(bool muted) {
 void Tab::SetZoom(double factor) {
   if (!controller_ || page_ != Page::Web) return;
   factor = std::clamp(factor, 0.25, 5.0);
-  controller_->put_ZoomFactor(factor);  // ZoomFactorChanged stores it
+  controller_->put_ZoomFactor(factor);
+  ZoomChosen(factor);
+}
+
+void Tab::ZoomChosen(double factor) {
+  zoom_ = factor;
+  std::string host = HostOf(url_);
+  if (page_ == Page::Web && !window_->is_private() && !host.empty())
+    app().storage().SetZoom(host, std::fabs(factor - 1) < 0.001 ? 0 : factor);
+  Changed();
 }
 
 void Tab::ApplySiteZoom() {
-  std::string host = HostOf(url_);
-  double wanted = 0;
-  if (!window_->is_private()) wanted = app().storage().Zoom(host);
-  if (wanted == 0) wanted = 1;
-  if (std::fabs(wanted - zoom_) < 0.001) return;
-  expected_zoom_ = zoom_ = wanted;
-  controller_->put_ZoomFactor(wanted);
+  zoom_ = window_->is_private() ? 0 : app().storage().Zoom(HostOf(url_));
+  if (zoom_ == 0) zoom_ = 1;
+  // The engine keeps its own zoom per site and may have switched already.
+  double now = 1;
+  controller_->get_ZoomFactor(&now);
+  if (std::fabs(now - zoom_) > 0.001) controller_->put_ZoomFactor(zoom_);
 }
 
 void Tab::Layout(const RECT& bounds, bool visible) {
@@ -250,6 +272,26 @@ void Tab::MaybeSuspend(int64_t idle_ms) {
                    }
                    return S_OK;
                  }).Get());
+}
+
+void Tab::AskUnsaved(std::function<void(bool)> done) {
+  if (!web_ || page_ != Page::Web || suspended_ || hung_ || hollow_ || !committed_) return done(false);
+  static const wchar_t kAsk[] =
+      L"(()=>{if(!navigator.userActivation.hasBeenActive)return false;"
+      L"const e=document.createEvent('BeforeUnloadEvent');e.initEvent('beforeunload',false,true);"
+      L"dispatchEvent(e);return e.defaultPrevented||!!e.returnValue})()";
+  auto once = std::make_shared<std::function<void(bool)>>(std::move(done));
+  auto finish = [once](bool unsaved) {
+    if (!*once) return;
+    auto f = std::move(*once);
+    *once = nullptr;
+    f(unsaved);
+  };
+  web_->ExecuteScript(kAsk, Callback<ICoreWebView2ExecuteScriptCompletedHandler>([finish](HRESULT hr, LPCWSTR result) {
+                              Guard([&] { finish(SUCCEEDED(hr) && result && wcscmp(result, L"true") == 0); });
+                              return S_OK;
+                            }).Get());
+  app().After(500, [finish] { finish(false); });  // a busy page does not get to keep its tab
 }
 
 void Tab::Sleep() {
@@ -367,7 +409,8 @@ void Tab::Attach() {
         COREWEBVIEW2_NAVIGATION_KIND kind = COREWEBVIEW2_NAVIGATION_KIND_NEW_DOCUMENT;
         if (auto a3 = As<ICoreWebView2NavigationStartingEventArgs3>(args)) a3->get_NavigationKind(&kind);
         self->reload_ = kind == COREWEBVIEW2_NAVIGATION_KIND_RELOAD;
-        self->to_load_ = uri;
+        self->history_move_ = kind == COREWEBVIEW2_NAVIGATION_KIND_BACK_OR_FORWARD;
+        self->to_load_ = self->requested_ = uri;
         self->loading_ = true;
         self->hung_ = false;
         self->error_status_ = 0;
@@ -500,13 +543,8 @@ void Tab::Attach() {
         auto self = weak.lock();
         double factor = 1;
         if (!self || FAILED(sender->get_ZoomFactor(&factor))) return S_OK;
-        self->zoom_ = factor;
-        bool ours = std::fabs(factor - self->expected_zoom_) < 0.001;
-        self->expected_zoom_ = 0;
-        std::string host = HostOf(self->url_);
-        if (!ours && self->page_ == Page::Web && !self->window_->is_private() && !host.empty())
-          Guard([&] { app().storage().SetZoom(host, std::fabs(factor - 1) < 0.001 ? 0 : factor); });
-        self->Changed();
+        // Raised for Ctrl+wheel, not for put_ZoomFactor.
+        if (std::fabs(factor - self->zoom_) > 0.001) Guard([&] { self->ZoomChosen(factor); });
         return S_OK;
       }).Get(),
       &token);
@@ -556,6 +594,7 @@ void Tab::ApplySettings() {
 void Tab::OnContentLoading(bool error_page) {
   document_++;
   error_status_ = error_page ? -1 : 0;  // the reason arrives with NavigationCompleted
+  requested_.clear();
   if (error_page) return;
   url_ = GetText(web_.Get(), &ICoreWebView2::get_Source);
   bool first = !committed_;
@@ -567,6 +606,11 @@ void Tab::OnContentLoading(bool error_page) {
   blocked_hosts_.clear();
   blocked_popups_.clear();
   icon_.clear();
+  if (history_move_ && url_ == "about:blank") {  // back at the very start of the tab
+    loading_ = false;
+    ShowInternal(Page::NewTab);
+    return;
+  }
   std::string host = HostOf(url_);
   filter_host_ = host;
   shield_ = app().BlockingEnabledFor(host, window_);
@@ -592,8 +636,6 @@ void Tab::OnNavigationCompleted(bool success, int status, int http_status) {
     Changed();
     return;
   }
-  bool certificate = status >= COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT &&
-                     status <= COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID;
   // A navigation that turns into a download is reported as an aborted connection, but unlike a
   // real one it never replaces the document.
   bool download = !failed_document && status == COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED;
@@ -633,14 +675,8 @@ void Tab::OnNavigationCompleted(bool success, int status, int http_status) {
   icon_.clear();
   std::string host = HostOf(url_);
   title_ = host.empty() ? url_ : host;
-  if (certificate) {
-    if (certificate_.host != host) certificate_ = {host};
-    certificate_.status = status;
-    page_ = Page::Certificate;
-  } else {
-    error_status_ = status;
-    page_ = Page::Error;
-  }
+  error_status_ = status;
+  page_ = Page::Error;
   window_->TabPageChanged(this);
 }
 
@@ -655,7 +691,8 @@ void Tab::OnCertificateError(ICoreWebView2ServerCertificateErrorDetectedEventArg
     return;
   }
   args->put_Action(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL);
-  if (host != HostOf(to_load_)) return;  // a subresource: refusing it is enough
+  if (requested_.empty() || host != HostOf(requested_)) return;  // a subresource: refusing it is enough
+  // The refused navigation itself only ends as "cancelled", so the warning is raised from here.
   certificate_ = {host};
   certificate_.status = status;
   ComPtr<ICoreWebView2Certificate> certificate;
@@ -665,7 +702,17 @@ void Tab::OnCertificateError(ICoreWebView2ServerCertificateErrorDetectedEventArg
     certificate->get_ValidFrom(&certificate_.valid_from);
     certificate->get_ValidTo(&certificate_.valid_to);
   }
-  Changed();
+  url_ = std::move(requested_);
+  requested_.clear();
+  to_load_.clear();
+  pending_url_.clear();
+  http_fallback_.clear();
+  icon_.clear();
+  title_ = host;
+  loading_ = false;
+  committed_ = true;
+  page_ = Page::Certificate;
+  window_->TabPageChanged(this);
 }
 
 void Tab::OnProcessFailed(COREWEBVIEW2_PROCESS_FAILED_KIND kind) {

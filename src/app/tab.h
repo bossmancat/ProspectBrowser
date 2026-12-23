@@ -58,6 +58,9 @@ class Tab : public std::enable_shared_from_this<Tab> {
   void MaybeSuspend(int64_t idle_ms);
   void Layout(const RECT& bounds, bool visible);
   void ApplySettings();
+  // Closing a view skips the page's beforeunload handlers, so they are asked first. Reports true
+  // when the page has unsaved work it wants to protect.
+  void AskUnsaved(std::function<void(bool)> done);
   void Sleep();  // drops the view; the page loads again when shown
   void Close();
 
@@ -80,8 +83,10 @@ class Tab : public std::enable_shared_from_this<Tab> {
   void ChooseBackground();
   void HideElements();
   void ApplySiteZoom();
+  void ZoomChosen(double factor);
   void CountBlocked(const std::string& url);
   void Changed();
+  bool CoversDocument() const;  // a certificate warning over a page that is still loaded
 
   BrowserWindow* window_;
   int id_;
@@ -90,15 +95,16 @@ class Tab : public std::enable_shared_from_this<Tab> {
   std::string pending_url_;    // typed address that has not committed yet
   std::string http_fallback_;  // tried once if the guessed https address does not answer
   std::string to_load_;        // waits for the web view, or for the tab to be shown
+  std::string requested_;      // address of the navigation in progress, until it commits
   std::string filter_host_;    // host of the committed document
   bool creating_ = false, loading_ = false, audible_ = false, muted_ = false, suspended_ = false;
-  bool can_back_ = false, can_forward_ = false, typed_ = false, reload_ = false, committed_ = false;
+  bool can_back_ = false, can_forward_ = false, typed_ = false, reload_ = false, history_move_ = false, committed_ = false;
   bool shield_ = true;  // blocking is on for the current site
   bool hung_ = false;
   // A popup that turned into a download: the engine has dropped the contents of the view, and
   // resizing or hiding it now would crash the browser process (seen with runtime 150).
   bool hollow_ = false;
-  double zoom_ = 1, expected_zoom_ = 0;
+  double zoom_ = 1;
   int blocked_ = 0;
   uint64_t document_ = 0;  // counts commits, to drop results that belong to an old document
   std::vector<std::pair<std::string, int>> blocked_hosts_;
