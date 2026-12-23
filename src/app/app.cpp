@@ -372,7 +372,7 @@ void App::WindowClosed(BrowserWindow* window) {
 
 void App::Quit(BrowserWindow* from, bool confirmed) {
   if (!confirmed && downloads_.ActiveCount() > 0 && from) {
-    from->ConfirmQuit(downloads_.ActiveCount());
+    from->ConfirmClose(downloads_.ActiveCount(), true);
     return;
   }
   SaveSession();

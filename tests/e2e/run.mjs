@@ -203,6 +203,32 @@ test('downloads outlive the tab and window they came from', async b => {
   assert.equal(statSync(join(folder, 'slow.bin')).size, 4 << 20);
 });
 
+test('exit asks about running downloads, then closes every window', async b => {
+  await b.request('setSettings', { downloadFolder: b.profile });
+  await b.go(`${A}/opener`);
+  const page = await b.target('/opener');
+  await b.command('new-window');
+  await page.eval(`location.href = '/slow.bin'`, true);
+  await until('it is running', async () => (await b.ui.eval(`import('/ui.js').then(m => m.model.summary.active)`)) === 1);
+  await b.command('quit');
+  await until('the question shows', async () => /cancel downloads/.test(await b.panel()));
+  await b.clickPanel('Close anyway');
+  assert.equal(await Promise.race([b.exited, sleep(8000)]), 0);
+});
+
+test('stopping a restored tab keeps it', async b => {
+  await b.send({ type: 'open', url: `${A}/hang`, background: true });
+  await sleep(1500);
+  await b.quit();
+  await b.start();
+  const [, tab] = (await b.state()).tabs;
+  await b.send({ type: 'activateTab', id: tab.id });
+  await sleep(500);
+  await b.command('stop');
+  await sleep(1500);
+  assert.deepEqual((await b.state()).tabs.map(t => t.url), ['prospect://newtab', `${A}/hang`]);
+});
+
 test('permissions: asked once, remembered, revocable', async b => {
   await b.go(`${A}/media`);
   const page = await b.target('/media');

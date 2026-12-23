@@ -33,7 +33,7 @@ class BrowserWindow {
   void CloseTab(int id, bool remember = true);
   void UserCloseTab(int id);  // lets the page object first
   void Close(bool confirmed);
-  void ConfirmQuit(int downloads);
+  void ConfirmClose(int downloads, bool quit);
   void Command(const std::string& name);
   bool OnKey(const KeyPress& key, bool from_page);
 

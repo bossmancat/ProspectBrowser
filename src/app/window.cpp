@@ -482,6 +482,7 @@ Tab* BrowserWindow::OpenUrl(const std::string& url, bool activate, int opener) {
     return active();
   }
   Tab* tab = AddTab(-1, false, opener);
+  tab->transient = opener != 0;
   tab->Navigate(url);
   if (activate) {
     focus_ = FocusTarget::Page;
@@ -664,7 +665,7 @@ void BrowserWindow::Close(bool confirmed) {
   if (!confirmed) {
     int private_active = private_ ? app().downloads().ActiveCount(true) : 0;
     int active = app().IsLastWindow(this) ? app().downloads().ActiveCount() : private_active;
-    if (active > 0) return ConfirmQuit(active);
+    if (active > 0) return ConfirmClose(active, false);
   }
   HWND window = hwnd_;
   TearDown();
@@ -672,15 +673,16 @@ void BrowserWindow::Close(bool confirmed) {
   else DestroyWindow(window);
 }
 
-void BrowserWindow::ConfirmQuit(int downloads) {
+void BrowserWindow::ConfirmClose(int downloads, bool quit) {
   for (auto& p : prompts_)
     if (p.kind == "confirm") return;
   std::string text = downloads == 1 ? "A download is still running. Closing Prospect cancels it."
                                     : std::to_string(downloads) + " downloads are still running. Closing Prospect cancels them.";
   AddPrompt(0, "confirm",
             {{"title", "Close and cancel downloads?"}, {"text", text}, {"accept", "Close anyway"}, {"cancel", "Keep open"}},
-            [this](const json& value) {
-              if (value == true) app().Post([hwnd = hwnd_] {
+            [this, quit](const json& value) {
+              if (value == true) app().Post([hwnd = hwnd_, quit] {
+                  if (quit) return app().Quit(nullptr, true);
                   for (auto& w : app().windows())
                     if (w->hwnd() == hwnd) return w->Close(true);
                 });

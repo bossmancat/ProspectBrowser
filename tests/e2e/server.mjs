@@ -27,6 +27,7 @@ export function serve() {
       return response.end(pages[url.pathname]);
     }
     if (url.pathname === '/redirect') return response.writeHead(302, { Location: '/second' }).end();
+    if (url.pathname === '/hang') return undefined; // never answers
     if (url.pathname === '/abort') return request.socket.destroy();
     if (url.pathname === '/missing') return response.writeHead(404, { 'Content-Type': 'text/html' }).end('<title>Own 404</title>custom not found');
     if (url.pathname === '/file.txt') {

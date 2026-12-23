@@ -65,6 +65,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   void Close();
 
   bool pinned = false;
+  bool transient = false;  // opened by a link: goes away again if it only starts a download
   int opener = 0;  // id of the tab that opened this one
   int64_t last_active = 0;
 

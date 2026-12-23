@@ -171,11 +171,13 @@ void Tab::Reload(bool bypass_cache) {
     // A failed document has nothing to reload; ask for the address again.
     return page_ == Page::Crash ? (void)web_->Reload() : Navigate(url_);
   }
+  if (page_ == Page::Web && !committed_) return Navigate(url_);  // stopped before it arrived
   if (bypass_cache) web_->CallDevToolsProtocolMethod(L"Page.reload", L"{\"ignoreCache\":true}", IgnoreResult());
   else web_->Reload();
 }
 
 void Tab::Stop() {
+  transient = false;
   if (web_) web_->Stop();
   if (loading_ && page_ != Page::Web) pending_url_.clear();
 }
@@ -330,6 +332,7 @@ void Tab::Close() {
 void Tab::AdoptPopup(ICoreWebView2NewWindowRequestedEventArgs* args, ICoreWebView2Deferral* deferral) {
   popup_args_ = args;
   popup_deferral_ = deferral;
+  transient = true;
   page_ = Page::Web;
   url_ = "about:blank";
   title_ = "Loading";
@@ -599,6 +602,7 @@ void Tab::OnContentLoading(bool error_page) {
   url_ = GetText(web_.Get(), &ICoreWebView2::get_Source);
   bool first = !committed_;
   committed_ = true;
+  transient = false;
   to_load_.clear();
   pending_url_.clear();
   http_fallback_.clear();
@@ -643,7 +647,7 @@ void Tab::OnNavigationCompleted(bool success, int status, int http_status) {
     // Stopped, or replaced by another navigation.
     pending_url_.clear();
     to_load_.clear();
-    if (!committed_ && page_ == Page::Web) {
+    if (!committed_ && transient) {
       // Opened only to download something. DownloadStarting is raised after this event, and the
       // view has to live until then.
       std::weak_ptr<Tab> weak = weak_from_this();
