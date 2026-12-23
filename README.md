@@ -21,7 +21,7 @@ This downloads the pinned dependencies, compiles the UI and the browser, runs th
 
 `.\build.cmd debug` builds with assertions and DevTools for the UI itself.
 
-End-to-end tests start the real browser with a throwaway profile. Windows pop up while they run (about 6 minutes):
+End-to-end tests start the real browser with a throwaway profile. Windows pop up while they run (about 4 minutes):
 
 ```powershell
 node tests\e2e\run.mjs
