@@ -27,6 +27,8 @@ End-to-end tests start the real browser with a throwaway profile. Windows pop up
 node tests\e2e\run.mjs
 ```
 
+To finish sooner, run the parts `1/3`, `2/3` and `3/3` in three terminals and `"30 tabs"` afterwards: `node tests\e2e\run.mjs build\release\ProspectBrowser.exe 1/3`.
+
 ### Command line
 
 `ProspectBrowser.exe [--private] [--new-window] [--data-dir=<folder>] [address or file ...]`. A second start hands its arguments to the running browser. `--data-dir` gives a fully separate profile and instance.
@@ -53,6 +55,7 @@ main window (HWND)
 | `src/app` | `App` (process, profile, windows), `BrowserWindow`, `Tab`, `UiView`, `Downloads` |
 | `src/setup` | Installer and uninstaller |
 | `ui` | TypeScript and CSS. `ui.ts` is the main document, `overlay.ts` the overlay |
+| `resources/art` | The two characters, cut out, in two sizes |
 | `resources/lists` | Bundled EasyList, EasyPrivacy and Public Suffix List |
 | `tests` | Unit tests; `tests/e2e` drives the browser over the DevTools protocol |
 
@@ -73,6 +76,7 @@ Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db`
 - **Pages without a background** get a white canvas once their text turns out to be dark; until then the area stays dark. This avoids white flashes without inverting anything.
 - **SmartScreen is off** by default because it sends visited addresses to Microsoft. It can be turned on in Settings.
 - **Saving passwords and form entries** is off by default and uses the engine's own encrypted store.
+- **The look** is anime-themed: plum black, sakura pink, polka dots, cat ears on the active tab. The two characters come from pictures supplied by the owner of this project. `tools/cut_out.py` removed their backgrounds and `tools/make_art.py` added the sticker outline. Large figures in page corners hide in small windows.
 - **The installer is part of this repository** (about 400 lines), so no installer toolkit is needed.
 
 ## Network activity

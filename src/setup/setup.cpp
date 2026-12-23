@@ -15,8 +15,8 @@ using namespace prospect;
 namespace {
 
 enum { kPrimary = 100, kCheck = 101 };
-constexpr COLORREF kBack = RGB(0x0E, 0x0F, 0x11), kRaised = RGB(0x1E, 0x21, 0x25), kLine = RGB(0x2A, 0x2E, 0x33),
-                   kText = RGB(0xE8, 0xE6, 0xE1), kMuted = RGB(0x9A, 0x9C, 0x9F), kGold = RGB(0xD9, 0xA4, 0x41);
+constexpr COLORREF kBack = RGB(0x14, 0x10, 0x18), kRaised = RGB(0x29, 0x20, 0x30), kLine = RGB(0x3B, 0x2F, 0x44),
+                   kText = RGB(0xF6, 0xED, 0xF3), kMuted = RGB(0xB3, 0xA3, 0xB1), kPink = RGB(0xFF, 0x9D, 0xC0);
 
 std::string_view program;
 std::filesystem::path folder;
@@ -55,10 +55,10 @@ void DrawControl(const DRAWITEMSTRUCT& item) {
   bool focus = (item.itemState & ODS_FOCUS) != 0;
   RECT r = item.rcItem;
   if (item.CtlID == kPrimary) {
-    Fill(item.hDC, r, kGold, focus ? kText : kGold, Px(12));
+    Fill(item.hDC, r, kPink, focus ? kText : kPink, Px(12));
     if (focus) {
       InflateRect(&r, -Px(2), -Px(2));
-      Fill(item.hDC, r, kGold, kBack, Px(10));
+      Fill(item.hDC, r, kPink, kBack, Px(10));
     }
     SetTextColor(item.hDC, kBack);
     DrawTextW(item.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -66,7 +66,7 @@ void DrawControl(const DRAWITEMSTRUCT& item) {
   }
   RECT box{r.left, r.top + (r.bottom - r.top - Px(18)) / 2, r.left + Px(18), 0};
   box.bottom = box.top + Px(18);
-  Fill(item.hDC, box, desktop ? kGold : kRaised, focus ? kText : desktop ? kGold : kLine, Px(6));
+  Fill(item.hDC, box, desktop ? kPink : kRaised, focus ? kText : desktop ? kPink : kLine, Px(6));
   if (desktop) {
     HPEN pen = CreatePen(PS_SOLID, Px(2), kBack);
     auto old = SelectObject(item.hDC, pen);

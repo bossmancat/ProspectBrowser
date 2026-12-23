@@ -74,8 +74,9 @@ export function render(): void {
 }
 
 on('state', message => {
-  if (message.active !== model.state?.active) closeFindBar(false);
+  const switched = message.active !== model.state?.active;
   model.state = message;
+  if (switched || activeTab()?.page !== 'web') closeFindBar(false);
   render();
 });
 on('pageFocused', leaveAddress);

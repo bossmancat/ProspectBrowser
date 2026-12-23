@@ -188,7 +188,7 @@ export interface FormField {
   options?: { value: string; label: string }[];
 }
 export interface Overlays {
-  menu: { items: MenuItem[]; anchor?: Rect; point?: [number, number] }; // `point` is in physical pixels
+  menu: { items: MenuItem[]; anchor?: Rect; point?: [number, number]; art?: boolean }; // `point` is in physical pixels
   suggest: { items: Suggestion[]; icons: Record<string, string>; selected: number; anchor: Rect };
   form: { title: string; fields: FormField[]; accept: string; remove?: string; anchor?: Rect };
   confirm: { title: string; text: string; accept: string; cancel: string };

@@ -1,6 +1,6 @@
 import { openOverlay, request, send } from './bridge.js';
 import { siteIcons } from './bookmarksbar.js';
-import { h, hostOf } from './dom.js';
+import { art, h, hostOf } from './dom.js';
 import { iconButton, siteIcon } from './icons.js';
 import type { Page } from './pages.js';
 import type { HistoryEntry } from './protocol.js';
@@ -20,7 +20,7 @@ export function historyPage(): Page {
   const removeSelected = h('button', { type: 'button', class: 'button', hidden: true, onclick: () => void remove([...selected]) });
   const removeRange = h('button', { type: 'button', class: 'button', onclick: () => void deleteRange() }, 'Delete by time');
   const end = h('div', { class: 'end' });
-  const element = h('div', { class: 'content' }, h('header', {}, h('h1', {}, 'History'), search, removeSelected, removeRange), empty, list, end);
+  const element = h('div', { class: 'content' }, art('cat', 'corner'), h('header', {}, h('h1', {}, 'History'), search, removeSelected, removeRange), empty, list, end);
 
   const selected = new Set<number>();
   let entries: HistoryEntry[] = [];
@@ -60,7 +60,7 @@ export function historyPage(): Page {
     }
     list.replaceChildren(...rows);
     empty.hidden = !!entries.length || !complete;
-    empty.textContent = search.value ? 'Nothing in your history matches.' : 'Pages you visit appear here.';
+    empty.replaceChildren(art('helmet'), search.value ? 'Nothing in your history matches.' : 'Pages you visit appear here.');
   }
 
   async function more(): Promise<void> {

@@ -48,7 +48,7 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
   CreateWindowExW(0, kWindowClass, L"Prospect", WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
                   MulDiv(1280, dpi, 96), MulDiv(820, dpi, 96), nullptr, nullptr, GetModuleHandleW(nullptr), this);
   BOOL dark = TRUE;
-  COLORREF border = RGB(0x2A, 0x2E, 0x33);
+  COLORREF border = RGB(0x3B, 0x2F, 0x44);
   DwmSetWindowAttribute(hwnd_, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
   DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof border);
   DwmSetWindowAttribute(hwnd_, DWMWA_CAPTION_COLOR, &kBackgroundRef, sizeof kBackgroundRef);
@@ -772,7 +772,7 @@ void BrowserWindow::ShowOverlayPanel(const json& rect, bool focus) {
   overlay_visual_->SetOffsetY((float)-y);
   overlay_->SetOffset({x, y});
   // A child window is not blended with its siblings, so the corners are cut to the panel's shape.
-  int corner = MulDiv(12, GetDpiForWindow(hwnd_), 96);
+  int corner = MulDiv(20, GetDpiForWindow(hwnd_), 96);
   SetWindowRgn(overlay_hwnd_, CreateRoundRectRgn(0, 0, w + 1, h + 1, corner, corner), FALSE);
   SetWindowPos(overlay_hwnd_, HWND_TOP, x, y, w, h, SWP_NOACTIVATE);
   overlay_shown_ = true;

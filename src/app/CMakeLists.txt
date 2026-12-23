@@ -37,10 +37,18 @@ foreach(l ${lists})
   list(APPEND files "${l}=${CMAKE_SOURCE_DIR}/resources/lists/${l}")
   list(APPEND list_paths ${CMAKE_SOURCE_DIR}/resources/lists/${l})
 endforeach()
+foreach(a helmet cat helmet-small cat-small)
+  string(REPLACE "-" "_" name ${a})  # resource names cannot hold a hyphen
+  list(APPEND files "${name}.webp=${CMAKE_SOURCE_DIR}/resources/art/${a}.webp")
+  list(APPEND list_paths ${CMAKE_SOURCE_DIR}/resources/art/${a}.webp)
+endforeach()
 embed_files(${CMAKE_BINARY_DIR}/ui_files.rc ${files})
 list(TRANSFORM ui_static PREPEND ${ui}/static/ OUTPUT_VARIABLE static_paths)
 set_source_files_properties(${CMAKE_BINARY_DIR}/ui_files.rc PROPERTIES OBJECT_DEPENDS "${ui_outputs};${static_paths};${list_paths}")
 
+# The resource compiler does not report what a script includes.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/app.rc PROPERTIES
+  OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/prospect.ico;${CMAKE_SOURCE_DIR}/resources/app.manifest")
 add_executable(ProspectBrowser WIN32
   main.cpp app.cpp window.cpp window_messages.cpp tab.cpp downloads.cpp ui_view.cpp resources.cpp
   ${CMAKE_SOURCE_DIR}/src/setup/install.cpp

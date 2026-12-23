@@ -1,5 +1,5 @@
 import { send } from './bridge.js';
-import { h, hostOf } from './dom.js';
+import { art, h, hostOf } from './dom.js';
 import { icon } from './icons.js';
 import type { Page } from './pages.js';
 import type { Tab } from './protocol.js';
@@ -79,7 +79,8 @@ export function problemPage(): Page {
       drawn = signature;
       const certificate = tab.page === 'certificate' && tab.certificate;
       element.classList.toggle('dangerous', !!certificate);
-      element.replaceChildren(h('div', { aria: { role: 'alert' } }, icon('warning'),
+      element.replaceChildren(h('div', { aria: { role: 'alert' } },
+        h('div', { class: 'scene' }, icon('warning'), art(certificate || tab.page === 'crash' ? 'helmet' : 'cat')),
         ...(certificate ? certificateContent(tab) : tab.page === 'crash' ? crashContent() : errorContent(tab))));
       element.querySelector<HTMLElement>('.primary')?.focus();
     },

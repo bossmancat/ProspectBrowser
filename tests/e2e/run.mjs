@@ -1,4 +1,6 @@
-// End-to-end tests: node tests/e2e/run.mjs [path to ProspectBrowser.exe] [name filter]
+// End-to-end tests: node tests/e2e/run.mjs [path to ProspectBrowser.exe] [name filter | part/parts]
+// Every test has its own profile, port and browser, so "1/3", "2/3" and "3/3" can run side by side.
+// The timing test is left out of parts, because it only means something on a quiet computer.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -377,8 +379,9 @@ test('30 tabs stay responsive', async b => {
 });
 
 let failed = 0;
-for (const { name, run } of tests) {
-  if (!name.includes(filter)) continue;
+const [, part, parts] = /^(\d+)\/(\d+)$/.exec(filter) ?? [];
+for (const [index, { name, run }] of tests.entries()) {
+  if (parts ? index % parts !== part - 1 || name.startsWith('30 tabs') : !name.includes(filter)) continue;
   const browser = new Browser(exe);
   try {
     await browser.start();

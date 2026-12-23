@@ -1,6 +1,6 @@
 import { siteIcons } from './bookmarksbar.js';
 import { openOverlay, request, send } from './bridge.js';
-import { h, hostOf } from './dom.js';
+import { art, h, hostOf } from './dom.js';
 import { icon, iconButton, siteIcon } from './icons.js';
 import { editBookmark, newFolder, showBookmarkMenu } from './menus.js';
 import type { Page } from './pages.js';
@@ -13,7 +13,7 @@ export function bookmarksPage(): Page {
   const search = h('input', { class: 'field', type: 'search', placeholder: 'Search bookmarks', spellcheck: false, aria: { label: 'Search bookmarks' } });
   const tree = h('nav', { class: 'tree', aria: { label: 'Folders' } });
   const list = h('div', { class: 'list' });
-  const element = h('div', { class: 'content bookmarks' },
+  const element = h('div', { class: 'content bookmarks' }, art('helmet', 'corner'),
     h('header', {}, h('h1', {}, 'Bookmarks'), search,
       h('button', { type: 'button', class: 'button', onclick: () => void addBookmark() }, 'Add bookmark'),
       h('button', { type: 'button', class: 'button', onclick: () => void newFolder(folder) }, 'New folder')),
@@ -153,7 +153,7 @@ export function bookmarksPage(): Page {
     tree.replaceChildren(...drawTree(BOOKMARKS_BAR, 0), ...drawTree(OTHER_BOOKMARKS, 0));
     const iconOf = siteIcons(items.map(b => b.url), () => draw(true));
     list.replaceChildren(...items.map(b => row(b, iconOf, !terms.length)));
-    if (!items.length) list.append(h('p', { class: 'muted empty' }, terms.length ? 'No bookmarks match.' : 'This folder is empty.'));
+    if (!items.length) list.append(h('p', { class: 'muted empty' }, art('cat'), terms.length ? 'No bookmarks match.' : 'This folder is empty.'));
   }
   search.addEventListener('input', () => draw());
   return { element, update: () => draw() };

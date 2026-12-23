@@ -41,7 +41,7 @@ export async function showMainMenu(): Promise<void> {
     { id: 'settings', label: 'Settings', icon: 'settings' },
     { id: 'quit', label: 'Exit' },
   ];
-  const id = await openOverlay('menu', { items, anchor: rectOf(byId('menu-button')) });
+  const id = await openOverlay('menu', { items, anchor: rectOf(byId('menu-button')), art: true });
   if (typeof id === 'string') send({ type: 'command', name: id });
 }
 

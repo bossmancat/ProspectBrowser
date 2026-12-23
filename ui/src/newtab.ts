@@ -1,6 +1,6 @@
 import { siteIcons } from './bookmarksbar.js';
 import { openOverlay, request, send } from './bridge.js';
-import { h, hostOf } from './dom.js';
+import { art, h, hostOf } from './dom.js';
 import { icon, siteIcon } from './icons.js';
 import { pointOf } from './menus.js';
 import type { Page } from './pages.js';
@@ -42,7 +42,11 @@ export function newTabPage(): Page {
   const grid = h('div', { class: 'sites' });
   const note = h('p', { class: 'muted note', hidden: true },
     'This is a private window. History, cookies and site data are kept in memory and are gone once the last private window closes. Files you download and bookmarks you save stay.');
-  const element = h('div', { class: 'newtab' }, h('h1', { class: 'wordmark' }, 'Prospect'), form, note, grid);
+  const element = h('div', { class: 'newtab dotted' },
+    h('div', { class: 'greeting' },
+      h('h1', { class: 'wordmark' }, 'Prospect', h('span', { lang: 'ja', aria: { hidden: 'true' } }, 'プロスペクト')),
+      art('cat', 'perched')),
+    form, note, grid, art('helmet', 'corner'));
 
   let drawn = '';
   const update = () => {

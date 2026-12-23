@@ -1,15 +1,17 @@
 :root {
   color-scheme: dark;
-  --background: #0e0f11;
-  --surface: #16181b;
-  --raised: #1e2125;
-  --border: #2a2e33;
-  --control: #6b7178; /* outlines of form controls need 3:1 against the surface */
-  --text: #e8e6e1;
-  --muted: #9a9c9f;
-  --accent: #d9a441;
-  --danger: #e5534b;
-  --radius: 6px;
+  --background: #141018;
+  --surface: #1d1722;
+  --raised: #2a2131;
+  --border: #3b2f44;
+  --control: #857391; /* outlines of form controls need 3:1 against the surface */
+  --text: #f6edf3;
+  --muted: #b3a3b1;
+  --accent: #ff9dc0;
+  --danger: #ff6f52;
+  --radius: 10px;
+  /* The polka dots from behind the helmet girl. */
+  --dots: radial-gradient(circle, #1e1725 5px, transparent 5.5px);
   --quick: 100ms ease-out;
 }
 * { box-sizing: border-box; }
@@ -50,7 +52,7 @@ button { background: none; border: 0; padding: 0; border-radius: var(--radius); 
 }
 .icon-button:hover:not(:disabled) { background: var(--raised); }
 .icon-button:active:not(:disabled) { background: var(--border); }
-.icon-button:disabled { color: #54585d; }
+.icon-button:disabled { color: #66596e; }
 .icon-button.small { width: 24px; height: 24px; }
 .icon-button.small .icon { font-size: 12px; }
 .icon-button:focus-visible { outline-offset: -2px; }
@@ -66,7 +68,7 @@ button { background: none; border: 0; padding: 0; border-radius: var(--radius); 
 .button:hover:not(:disabled) { background: var(--border); }
 .button:disabled { color: var(--muted); }
 .button.primary { background: var(--accent); border-color: var(--accent); color: var(--background); font-weight: 600; }
-.button.primary:hover:not(:disabled) { background: #e6b65c; border-color: #e6b65c; }
+.button.primary:hover:not(:disabled) { background: #ffb6d0; border-color: #ffb6d0; }
 .button.primary:focus-visible { outline-color: var(--text); }
 .button.danger { background: none; border-color: var(--danger); color: var(--danger); }
 .button.danger:hover:not(:disabled) { background: var(--danger); color: var(--background); }
@@ -104,8 +106,16 @@ option { background: var(--surface); }
   border-radius: 6px;
   transition: translate var(--quick);
 }
-.switch[aria-checked='true'] { background: var(--text); border-color: var(--text); }
+.switch[aria-checked='true'] { background: var(--accent); border-color: var(--accent); }
 .switch[aria-checked='true']::after { background: var(--background); translate: 16px; }
+
+/* Art is decoration: never in the way of the mouse, never dragged. */
+.art { display: block; flex: none; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.dotted {
+  background-image: var(--dots), var(--dots);
+  background-size: 56px 56px;
+  background-position: 0 0, 28px 28px;
+}
 
 .muted { color: var(--muted); }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }

@@ -19,6 +19,11 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props<K>
   return element;
 }
 
+// "helmet" and "cat" also come in a small size for places under 64 pixels.
+export function art(name: 'helmet' | 'cat' | 'helmet_small' | 'cat_small', className = ''): HTMLImageElement {
+  return h('img', { class: `art ${className}`, src: `${name}.webp`, alt: '', draggable: false });
+}
+
 export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   return document.getElementById(id) as T;
 }

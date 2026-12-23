@@ -1,5 +1,5 @@
 import { openOverlay, request } from './bridge.js';
-import { type Child, h } from './dom.js';
+import { art, type Child, h } from './dom.js';
 import { iconButton } from './icons.js';
 import { RANGES } from './history.js';
 import type { Page } from './pages.js';
@@ -130,7 +130,7 @@ export function settingsPage(): Page {
 
   const policy = [{ value: 'ask', label: 'Ask' }, { value: 'block', label: 'Block' }];
   const versions = h('p', { class: 'muted' });
-  const element = h('div', { class: 'content settings' }, h('header', {}, h('h1', {}, 'Settings')),
+  const element = h('div', { class: 'content settings' }, art('helmet', 'corner'), h('header', {}, h('h1', {}, 'Settings')),
     section('General',
       choice('startup', 'When Prospect starts', [{ value: 'restore', label: 'Bring back the last session' }, { value: 'newtab', label: 'Open a new tab' }],
         'After a crash the session always comes back.'),
@@ -156,7 +156,7 @@ export function settingsPage(): Page {
     section('Downloads', folderRow, toggle('askDownload', 'Ask where to save each file')),
     section('Clear data', h('div', { class: 'clear' }, h('label', { class: 'check' }, 'Time range', range), ...boxes.map(b => b.element),
       h('div', { class: 'actions' }, clear, result))),
-    section('About', versions, h('p', { class: 'muted' }, 'Prospect sends no telemetry. Filter lists by the EasyList authors, CC BY-SA 3.0. Public Suffix List by Mozilla, MPL 2.0.')));
+    section('About', h('div', { class: 'duo' }, art('helmet'), art('cat')), versions, h('p', { class: 'muted' }, 'Prospect sends no telemetry. Filter lists by the EasyList authors, CC BY-SA 3.0. Public Suffix List by Mozilla, MPL 2.0.')));
 
   let folderShown: string | null = null;
   return {

@@ -207,14 +207,17 @@ void UiView::ServeFile(ICoreWebView2WebResourceRequestedEventArgs* args) {
   std::string uri = GetText(request.Get(), &ICoreWebView2WebResourceRequest::get_Uri);
   std::string name = uri.starts_with(kOrigin) ? uri.substr(sizeof kOrigin - 1) : std::string();
   // Lists are embedded too, but they are not part of the UI.
-  std::string_view body = name.ends_with(".html") || name.ends_with(".js") || name.ends_with(".css")
+  std::string_view body = name.ends_with(".html") || name.ends_with(".js") || name.ends_with(".css") || name.ends_with(".webp")
                               ? EmbeddedFile(name)
                               : std::string_view();
-  const wchar_t* type = name.ends_with(".html") ? L"text/html" : name.ends_with(".js") ? L"text/javascript" : L"text/css";
+  const wchar_t* type = name.ends_with(".html")   ? L"text/html"
+                        : name.ends_with(".js")   ? L"text/javascript"
+                        : name.ends_with(".webp") ? L"image/webp"
+                                                  : L"text/css";
   std::wstring headers =
       std::wstring(L"Content-Type: ") + type +
       L"; charset=utf-8\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n"
-      L"Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; "
+      L"Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
       L"base-uri 'none'; form-action 'none'; frame-ancestors 'none'; require-trusted-types-for 'script'; "
       L"trusted-types 'none'";
   ComPtr<IStream> stream;

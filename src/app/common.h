@@ -63,9 +63,9 @@ void Guard(F&& f) {
   }
 }
 
-// #0E0F11, the background token.
-inline constexpr COLORREF kBackgroundRef = RGB(0x0E, 0x0F, 0x11);
-inline constexpr COREWEBVIEW2_COLOR kBackground{255, 0x0E, 0x0F, 0x11};
+// #141018, the background token.
+inline constexpr COLORREF kBackgroundRef = RGB(0x14, 0x10, 0x18);
+inline constexpr COREWEBVIEW2_COLOR kBackground{255, 0x14, 0x10, 0x18};
 inline constexpr COREWEBVIEW2_COLOR kWhite{255, 255, 255, 255};
 inline constexpr COREWEBVIEW2_COLOR kTransparent{0, 0, 0, 0};
 

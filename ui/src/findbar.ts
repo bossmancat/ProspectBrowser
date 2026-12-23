@@ -1,5 +1,5 @@
 import { on, send } from './bridge.js';
-import { byId, h } from './dom.js';
+import { art, byId, h } from './dom.js';
 import { iconButton } from './icons.js';
 import { activeTab, render } from './ui.js';
 
@@ -12,6 +12,7 @@ bar.append(
   iconButton('up', 'Previous (Shift+Enter)', () => find(true)),
   iconButton('chevronDown', 'Next (Enter)', () => find(false)),
   iconButton('close', 'Close (Esc)', () => closeFindBar(true)),
+  art('cat_small'),
 );
 
 function find(backwards: boolean): void {

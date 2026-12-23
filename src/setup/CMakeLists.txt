@@ -1,5 +1,8 @@
 embed_files(${CMAKE_BINARY_DIR}/setup_files.rc "PROGRAM=${CMAKE_BINARY_DIR}/ProspectBrowser.exe")
 set_source_files_properties(${CMAKE_BINARY_DIR}/setup_files.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_BINARY_DIR}/ProspectBrowser.exe)
+# The resource compiler does not report what a script includes.
+set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/setup.rc PROPERTIES
+  OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/prospect.ico;${CMAKE_SOURCE_DIR}/resources/app.manifest")
 add_executable(ProspectBrowserSetup WIN32 setup.cpp install.cpp ${CMAKE_SOURCE_DIR}/resources/setup.rc ${CMAKE_BINARY_DIR}/setup_files.rc)
 add_dependencies(ProspectBrowserSetup ProspectBrowser)
 target_link_libraries(ProspectBrowserSetup PRIVATE core webview2_sdk

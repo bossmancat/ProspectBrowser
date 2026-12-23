@@ -17,10 +17,32 @@ html, body { background: transparent; }
 .menu button { display: flex; align-items: center; gap: 12px; width: 100%; height: 30px; padding: 0 12px; text-align: left; }
 .menu button:focus { background: var(--raised); outline: none; }
 .menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.menu button:disabled { color: #6d7176; }
+.menu button:disabled { color: #7d6f85; }
 .menu .slot { display: flex; width: 16px; flex: none; }
 .menu .label { flex: 1; }
 .menu .shortcut { padding-left: 16px; }
+
+/* The last two entries have no shortcut, which leaves her a seat. */
+.menu.decorated { position: absolute; }
+.menu.decorated::after {
+  content: '';
+  position: absolute;
+  right: 12px;
+  bottom: 0;
+  width: 58px;
+  height: 66px;
+  background: url(cat_small.webp) bottom / contain no-repeat;
+  pointer-events: none;
+}
+.menu.decorated button:nth-last-child(-n + 2) { width: calc(100% - 72px); }
+
+.title { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: -4px 0 0; border-bottom: 2px solid var(--accent); }
+.title > :first-child { flex: 1; min-width: 0; padding-bottom: 10px; }
+.title .art { height: 60px; }
+.guard { height: 120px; margin: 0 auto; }
+.guard + .permission { padding-top: 12px; border-top: 2px solid var(--accent); margin-top: -8px; }
+.nothing { display: grid; justify-items: center; }
+.nothing .art { height: 150px; margin-bottom: 12px; border-bottom: 2px solid var(--accent); }
 
 .suggest { padding: 4px; }
 .suggestion { display: flex; align-items: center; gap: 12px; height: 34px; padding: 0 10px; border-radius: var(--radius); }
@@ -59,4 +81,5 @@ html, body { background: transparent; }
 .bar { height: 4px; margin-top: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); transform-origin: left; }
 
-.toast { padding: 8px 16px; white-space: nowrap; }
+.toast { display: flex; align-items: center; gap: 12px; padding: 0 20px 0 12px; min-height: 48px; white-space: nowrap; }
+.toast .art { height: 44px; align-self: end; }

@@ -1,5 +1,5 @@
 import { on, send } from './bridge.js';
-import { type Child, h, moveFocus } from './dom.js';
+import { art, type Child, h, moveFocus } from './dom.js';
 import { icon, siteIcon, type IconName } from './icons.js';
 import { downloadsPanel, permissionPanel, shieldPanel, sitePanel } from './panels.js';
 import type { FormField, MenuItem, Overlays, PermissionPrompt, PixelRect, Rect } from './protocol.js';
@@ -159,8 +159,8 @@ document.addEventListener('keydown', event => {
 
 // ---- Menu
 
-function menu({ items, anchor, point }: Overlays['menu'], done: (value: unknown) => void): Surface {
-  const element = h('div', { class: 'panel menu', aria: { role: 'menu' } });
+function menu({ items, anchor, point, art: decorated }: Overlays['menu'], done: (value: unknown) => void): Surface {
+  const element = h('div', { class: `panel menu ${decorated ? 'decorated' : ''}`, aria: { role: 'menu' } });
 
   function fill(list: MenuItem[], back?: () => void): void {
     const icons = list.some(i => i.icon || i.image);
@@ -243,7 +243,7 @@ function form({ title, fields, accept, remove, anchor }: Overlays['form'], done:
       event.preventDefault();
       done(Object.fromEntries(controls.map(c => [c.name, c.control.value])));
     },
-  }, h('h1', {}, title), ...controls.map(c => c.element),
+  }, h('div', { class: 'title' }, h('h1', {}, title), art('cat_small')), ...controls.map(c => c.element),
     h('div', { class: 'actions' },
       remove ? h('button', { type: 'button', class: 'button start', onclick: () => done('remove') }, remove) : null,
       h('button', { type: 'button', class: 'button', onclick: () => done(null) }, 'Cancel'),
@@ -253,7 +253,7 @@ function form({ title, fields, accept, remove, anchor }: Overlays['form'], done:
 
 function confirm({ title, text, accept, cancel }: Overlays['confirm'], done: (value: unknown) => void): Surface {
   const element = h('div', { class: 'panel dialog', aria: { role: 'alertdialog', label: title } },
-    h('h1', {}, title), h('p', { class: 'muted' }, text),
+    h('div', { class: 'title' }, h('div', {}, h('h1', {}, title), h('p', { class: 'muted' }, text)), art('helmet_small')),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'button', onclick: () => done(false) }, cancel),
       h('button', { type: 'button', class: 'button primary', onclick: () => done(true) }, accept)));
@@ -265,7 +265,7 @@ function confirm({ title, text, accept, cancel }: Overlays['confirm'], done: (va
 
 function toast({ text }: Overlays['toast'], done: (value: unknown) => void): Surface {
   setTimeout(() => done(null), 2500);
-  return { element: h('div', { class: 'panel toast', aria: { role: 'status' } }, text), focus: false, place: 'bottom' };
+  return { element: h('div', { class: 'panel toast', aria: { role: 'status' } }, art('cat_small'), text), focus: false, place: 'bottom' };
 }
 
 

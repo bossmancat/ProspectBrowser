@@ -1,5 +1,5 @@
 import { on, request, send } from './bridge.js';
-import { formatBytes, h, moveFocus } from './dom.js';
+import { art, formatBytes, h, moveFocus } from './dom.js';
 import { icon, iconButton, type IconName } from './icons.js';
 import type { Surface } from './overlay.js';
 import type { Download, DownloadSummary, Overlays, PermissionPrompt, SiteInfo } from './protocol.js';
@@ -29,7 +29,7 @@ const names: Record<string, string> = {
 export function permissionPanel({ origin, kind, private: inPrivate }: PermissionPrompt, done: Done): Surface {
   const [glyph, what] = asks[kind] ?? ['info', kind];
   const element = h('div', { class: 'panel dialog', aria: { role: 'alertdialog', label: `${origin} wants to ${what}` } },
-    h('div', { class: 'ask' }, icon(glyph), h('p', {}, h('b', {}, origin), ` wants to ${what}`)),
+    h('div', { class: 'title' }, h('div', { class: 'ask' }, icon(glyph), h('p', {}, h('b', {}, origin), ` wants to ${what}`)), art('cat_small')),
     h('p', { class: 'muted' }, inPrivate ? 'Remembered until the private windows close.' : 'Your choice is remembered for this site.'),
     h('div', { class: 'actions' },
       iconButton('close', 'Not now', () => done(null), 'start'),
@@ -64,7 +64,7 @@ export function sitePanel({ anchor }: Overlays['site'], done: Done): Surface {
     const kinds = [...new Set(['camera', 'microphone', 'location', 'notifications', 'popups', ...Object.keys(info.permissions)])];
     const c = info.certificate;
     element.replaceChildren(
-      h('h1', { class: 'ellipsis' }, info.host || 'Local file'),
+      h('div', { class: 'title' }, h('h1', { class: 'ellipsis' }, info.host || 'Local file'), art(bad ? 'helmet_small' : 'cat_small')),
       h('div', { class: `ask ${bad ? 'bad' : ''}` }, icon(glyph), h('div', {}, h('p', {}, title), h('p', { class: 'muted' }, text))),
       ...(c ? [h('details', {}, h('summary', { class: 'muted' }, 'Certificate'), h('dl', {},
         h('dt', {}, 'Issued to'), h('dd', {}, c.subject), h('dt', {}, 'Issued by'), h('dd', {}, c.issuer),
@@ -101,6 +101,7 @@ export function shieldPanel({ anchor }: Overlays['shield'], done: Done): Surface
       },
     });
     element.replaceChildren(
+      art('helmet', 'guard'),
       h('div', { class: 'permission' }, h('div', {}, h('h1', { class: 'ellipsis' }, info.host),
         h('p', { class: 'muted' }, on ? `${count} ads and trackers blocked on this page` : info.blocking ? 'Blocking is off for this site' : 'Blocking is off in Settings')), toggle),
       ...(info.blockedHosts.length ? [h('h2', {}, 'Blocked'), h('div', { class: 'hosts' },
@@ -154,7 +155,7 @@ export function downloadsPanel({ anchor }: Overlays['downloads'], _done: Done): 
   function draw(): void {
     if (!downloads.length) {
       rows.clear();
-      list.replaceChildren(h('p', { class: 'muted' }, 'Files you download appear here.'));
+      list.replaceChildren(h('div', { class: 'nothing muted' }, art('cat'), 'Files you download appear here.'));
     } else {
       const focus = [...list.querySelectorAll('button')].indexOf(document.activeElement as HTMLButtonElement);
       const next: HTMLElement[] = [];

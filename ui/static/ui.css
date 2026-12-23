@@ -1,3 +1,4 @@
+#mascot { height: 30px; margin: 4px 8px 0 0; align-self: end; }
 body { display: flex; flex-direction: column; background: var(--background); }
 #chrome { flex: none; }
 
@@ -15,15 +16,34 @@ body { display: flex; flex-direction: column; background: var(--background); }
   height: 36px;
   padding: 0 4px 0 12px;
   color: var(--muted);
-  border-radius: var(--radius) var(--radius) 0 0;
+  isolation: isolate;
   container-type: inline-size;
   overflow: hidden;
+}
+/* The tab's shape sits a little lower than the tab, which leaves room for the ears. */
+.tab::before {
+  content: '';
+  position: absolute;
+  inset: 8px 0 0;
+  z-index: -1;
+  border-radius: 12px 12px 0 0;
   transition: background-color var(--quick);
 }
-.tab:hover { background: var(--surface); }
-.tab[aria-selected='true'] { background: var(--surface); color: var(--text); min-width: 64px; }
-/* The vein: the one line of gold in the window. */
-.tab[aria-selected='true']::before { content: ''; position: absolute; inset: 0 0 auto; height: 2px; background: var(--accent); }
+.tab > * { translate: 0 4px; }
+.tab:hover::before { background: var(--surface); }
+.tab[aria-selected='true'] { color: var(--text); min-width: 64px; }
+.tab[aria-selected='true']::before { background: var(--surface); border-top: 2px solid var(--accent); }
+.tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 0;
+  width: 44px;
+  height: 10px;
+  background: var(--accent);
+  clip-path: polygon(0 100%, 16% 0, 34% 100%, 66% 100%, 84% 0, 100% 100%);
+}
+.tab.pinned[aria-selected='true']::after { left: 0; width: 40px; }
 .tab:focus-visible { outline-offset: -2px; }
 .tab .title { flex: 1; }
 .tab.pinned { width: 40px; min-width: 40px; flex-shrink: 0; justify-content: center; padding: 0; }
@@ -31,7 +51,8 @@ body { display: flex; flex-direction: column; background: var(--background); }
 .tab.pinned .sound { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; background: var(--surface); }
 .tab.asleep .site-icon, .tab.asleep .icon { opacity: 0.55; }
 .tab:not(:hover, [aria-selected='true']) .close { display: none; }
-.tab.dragging { z-index: 1; background: var(--raised); }
+.tab.dragging { z-index: 1; }
+.tab.dragging::before { background: var(--raised); }
 .tab.shifting { transition: translate var(--quick); }
 @container (max-width: 72px) {
   .title, .sound { display: none; }
@@ -78,7 +99,7 @@ body { display: flex; flex-direction: column; background: var(--background); }
   margin: 0 4px;
   background: var(--background);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 16px;
 }
 #address:focus-within:has(input:focus) { outline: 2px solid var(--accent); outline-offset: -1px; }
 #address .field-area { position: relative; flex: 1; min-width: 0; height: 30px; }
@@ -127,5 +148,6 @@ body { display: flex; flex-direction: column; background: var(--background); }
 #find-bar .field { width: 280px; }
 #find-bar .count { min-width: 88px; padding: 0 8px; }
 #find-bar .none { color: var(--danger); }
+#find-bar .art { height: 38px; margin-left: auto; align-self: end; }
 
 #page { flex: 1; min-height: 0; overflow: auto; background: var(--background); border-top: 1px solid var(--border); }
