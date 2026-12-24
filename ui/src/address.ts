@@ -65,8 +65,12 @@ function showUrl(url: string): void {
 let editing = false;
 let shownTab = 0;
 let shownUrl = '';
+let drawn: unknown[] = [];
 
 export function renderAddress(tab: Tab): void {
+  const now = [tab, editing, model.bookmarks, model.summary];
+  if (now.every((value, i) => value === drawn[i])) return;
+  drawn = now;
   back.disabled = !tab.canGoBack;
   forward.disabled = !tab.canGoForward;
   const busy = tab.loading;

@@ -338,6 +338,7 @@ void Tab::Close() {
   controller_ = nullptr;
   web_ = nullptr;
   bounds_ = {};
+  attached_ = filtering_ = false;
   creating_ = suspended_ = audible_ = hollow_ = visible_ = loading_ = can_back_ = can_forward_ = committed_ = false;
 }
 
@@ -577,30 +578,38 @@ void Tab::Attach() {
     AttachAgent([] {});  // may come after the first document, which it then joins
   } else {
     AttachFilter();
-    // The first page waits for the agent, but not for long.
-    auto go = [weak, started = std::make_shared<bool>(false)] {
-      auto self = weak.lock();
-      if (!self || !self->web_ || std::exchange(*started, true)) return;
-      std::string url = self->to_load_;
-      if (FAILED(self->web_->Navigate(Widen(url).c_str())))
-        self->OnNavigationCompleted(false, COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR, 0);
-    };
-    AttachAgent(go);
-    app().After(500, go);
+    AttachAgent([] {});  // its calls are on their way before the navigation is
+    std::string url = to_load_;
+    if (FAILED(web_->Navigate(Widen(url).c_str())))
+      OnNavigationCompleted(false, COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR, 0);
   }
   window_->TabPageChanged(this);
 }
 
 void Tab::AttachFilter() {
+  attached_ = true;
+  UpdateFilter();
   EventRegistrationToken token;
-  if (auto w22 = As<ICoreWebView2_22>(web_))
-    w22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
-                                                             COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL);
-  else web_->AddWebResourceRequestedFilter(L"*", COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL);
   std::weak_ptr<Tab> weak = weak_from_this();
   web_->add_WebResourceRequested(TAB_EVENT(ICoreWebView2WebResourceRequestedEventHandler,
                                            ICoreWebView2WebResourceRequestedEventArgs, OnResourceRequested(args)),
                                  &token);
+}
+
+// With the filter on, the engine asks this process about every request and waits for the answer.
+void Tab::UpdateFilter() {
+  bool on = app().settings().blocking;
+  if (on == filtering_) return;
+  filtering_ = on;
+  constexpr auto all = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+  constexpr auto kinds = COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL;
+  if (auto w22 = As<ICoreWebView2_22>(web_)) {
+    if (on) w22->AddWebResourceRequestedFilterWithRequestSourceKinds(L"*", all, kinds);
+    else w22->RemoveWebResourceRequestedFilterWithRequestSourceKinds(L"*", all, kinds);
+  } else {
+    if (on) web_->AddWebResourceRequestedFilter(L"*", all);
+    else web_->RemoveWebResourceRequestedFilter(L"*", all);
+  }
 }
 
 void Tab::AttachAgent(std::function<void()> ready) {
@@ -628,6 +637,7 @@ void Tab::AttachAgent(std::function<void()> ready) {
 
 void Tab::ApplySettings() {
   if (!web_) return;
+  if (attached_) UpdateFilter();
   ComPtr<ICoreWebView2Settings> settings;
   web_->get_Settings(&settings);
   if (auto s8 = As<ICoreWebView2Settings8>(settings)) s8->put_IsReputationCheckingRequired(app().settings().smartscreen);

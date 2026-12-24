@@ -17,6 +17,8 @@ static App& app() { return App::Get(); }
 static constexpr wchar_t kWindowClass[] = L"ProspectBrowserWindow";
 static constexpr wchar_t kOverlayClass[] = L"ProspectBrowserOverlay";
 static constexpr UINT kSendState = WM_APP + 1;
+static constexpr UINT_PTR kStateTimer = 1;
+static constexpr int kFrameMs = 16;
 // The overlay window is parked out of sight rather than hidden: the engine stops drawing a view
 // whose window is hidden, and the next panel would then appear late or with old contents.
 static constexpr int kParked = -100;
@@ -53,6 +55,20 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
   DwmSetWindowAttribute(hwnd_, DWMWA_BORDER_COLOR, &border, sizeof border);
   DwmSetWindowAttribute(hwnd_, DWMWA_CAPTION_COLOR, &kBackgroundRef, sizeof kBackgroundRef);
 
+  ui_ = std::make_shared<UiView>(
+      hwnd_, "index.html", kBackground,
+      UiView::Events{[this](const json& m) { OnUiMessage(m); }, [this] { UiReady(); },
+                     [this](const KeyPress& k) { return OnKey(k, false); },
+                     [this](COREWEBVIEW2_MOVE_FOCUS_REASON reason) {
+                       Tab* tab = active();
+                       if (tab && tab->controller() && tab->page() == Page::Web) tab->controller()->MoveFocus(reason);
+                       else ui_->Focus(reason);
+                     },
+                     [this](bool gained) {
+                       if (gained) focus_ = FocusTarget::Ui;
+                     }});
+  if (app().env()) ui_->Create(app().env());
+
   // Pages are child windows. The UI visual sits behind them, and the overlay is a child window
   // of its own that is raised above them while it has something to show.
   DCompositionCreateDevice2(nullptr, IID_PPV_ARGS(&device_));
@@ -66,18 +82,6 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
   overlay_target_->SetRoot(overlay_visual_.Get());
   device_->Commit();
 
-  ui_ = std::make_shared<UiView>(
-      hwnd_, "index.html", kBackground,
-      UiView::Events{[this](const json& m) { OnUiMessage(m); }, [this] { SendEverything(*ui_); },
-                     [this](const KeyPress& k) { return OnKey(k, false); },
-                     [this](COREWEBVIEW2_MOVE_FOCUS_REASON reason) {
-                       Tab* tab = active();
-                       if (tab && tab->controller() && tab->page() == Page::Web) tab->controller()->MoveFocus(reason);
-                       else ui_->Focus(reason);
-                     },
-                     [this](bool gained) {
-                       if (gained) focus_ = FocusTarget::Ui;
-                     }});
   overlay_ = std::make_shared<UiView>(
       overlay_hwnd_, "overlay.html", kTransparent,
       UiView::Events{[this](const json& m) { OnOverlayMessage(m); }, [this] { SendEverything(*overlay_); },
@@ -87,6 +91,9 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
                        overlay_focused_ = gained;
                        if (!gained && overlay_open_ && overlay_takes_focus_) CloseOverlay();
                      }});
+
+  ui_->SetTarget(device_.Get(), ui_visual_.Get());
+  overlay_->SetTarget(device_.Get(), overlay_visual_.Get());
 
   if (saved) {
     for (auto& s : saved->tabs) {
@@ -116,14 +123,19 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
 BrowserWindow::~BrowserWindow() = default;
 
 void BrowserWindow::StartViews() {
-  ui_->Create(app().env(), device_.Get(), ui_visual_.Get());
-  overlay_->Create(app().env(), device_.Get(), overlay_visual_.Get());
+  if (!ui_->created()) ui_->Create(app().env());
   if (Tab* tab = active()) {
     tab->Wake();
     if (tab->page() == Page::NewTab) FocusAddress();
     else focus_ = FocusTarget::Page;
   }
   Layout();
+}
+
+void BrowserWindow::UiReady() {
+  SendEverything(*ui_);
+  // The first page comes before a panel that nobody has opened yet. Whatever is sent to it waits.
+  if (!overlay_->created()) overlay_->Create(app().env());
 }
 
 void BrowserWindow::EngineLost() {
@@ -269,7 +281,7 @@ LRESULT BrowserWindow::Handle(UINT message, WPARAM wparam, LPARAM lparam) {
       app().SessionChanged();
       break;
     case WM_SIZE:
-      if (ui_ && wparam != SIZE_MINIMIZED) {
+      if (overlay_ && wparam != SIZE_MINIMIZED) {
         SIZE size{LOWORD(lparam), HIWORD(lparam)};
         ui_->SetSize(size);
         overlay_->SetSize(size);
@@ -278,6 +290,10 @@ LRESULT BrowserWindow::Handle(UINT message, WPARAM wparam, LPARAM lparam) {
       Invalidate();
       app().SessionChanged();
       return 0;
+    case WM_TIMER:
+      if (wparam != kStateTimer) break;
+      KillTimer(hwnd_, kStateTimer);
+      [[fallthrough]];
     case kSendState:
       state_pending_ = false;
       SendState();
@@ -436,8 +452,10 @@ void BrowserWindow::ApplyFullscreen() {
 
 void BrowserWindow::UpdateTitle() {
   Tab* tab = active();
-  std::string title = tab ? tab->title() : "";
-  SetWindowTextW(hwnd_, Widen(title + (private_ ? " - Prospect (Private)" : " - Prospect")).c_str());
+  std::string title = (tab ? tab->title() : "") + (private_ ? " - Prospect (Private)" : " - Prospect");
+  if (title == window_title_) return;
+  window_title_ = title;
+  SetWindowTextW(hwnd_, Widen(title).c_str());
 }
 
 // ---- Tabs
@@ -694,7 +712,10 @@ void BrowserWindow::ConfirmClose(int downloads, bool quit) {
 void BrowserWindow::Invalidate() {
   if (state_pending_ || closing_ || !hwnd_) return;
   state_pending_ = true;
-  PostMessageW(hwnd_, kSendState, 0, 0);
+  // The first change goes out at once. A page that causes hundreds gets one message per frame.
+  auto since = GetTickCount64() - state_sent_;
+  if (since >= kFrameMs) PostMessageW(hwnd_, kSendState, 0, 0);
+  else SetTimer(hwnd_, kStateTimer, (UINT)(kFrameMs - since), nullptr);
 }
 
 void BrowserWindow::SendIcon(const std::string& key) {
@@ -704,13 +725,22 @@ void BrowserWindow::SendIcon(const std::string& key) {
 }
 
 void BrowserWindow::SendState() {
-  if (closing_) return;
+  if (closing_ || !ui_->ready()) return;  // it gets everything once it is up
+  state_sent_ = GetTickCount64();
   json tabs = json::array();
+  std::unordered_map<int, json> sent;
   for (auto& tab : tabs_) {
     json j = tab->ToJson();
-    SendIcon(j["icon"].get_ref<const std::string&>());
-    tabs.push_back(std::move(j));
+    auto before = sent_tabs_.find(tab->id());
+    if (before != sent_tabs_.end() && before->second == j) {
+      tabs.push_back(tab->id());  // the UI still has it
+    } else {
+      SendIcon(j["icon"].get_ref<const std::string&>());
+      tabs.push_back(j);
+    }
+    sent.emplace(tab->id(), std::move(j));
   }
+  sent_tabs_ = std::move(sent);
   ui_->Post({{"type", "state"},
              {"tabs", tabs},
              {"active", active_},
@@ -726,6 +756,7 @@ void BrowserWindow::SendEverything(UiView& to) {
   to.Post({{"type", "downloads"}, {"items", app().downloads().List(private_)}, {"summary", app().downloads().Summary(private_)}});
   if (&to == ui_.get()) {
     sent_icons_.clear();
+    sent_tabs_.clear();
     SendState();
   } else {
     shown_prompt_ = 0;

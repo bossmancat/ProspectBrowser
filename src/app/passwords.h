@@ -82,10 +82,11 @@ class Passwords {
   void Copy(HWND owner, const SecureBytes& secret, bool sensitive);
   void ClearClipboard(DWORD sequence);
   void Changed();
-  void Tick();
+  void Tick();  // runs only while the vault is open
 
   std::unique_ptr<Vault> vault_;
   int64_t last_activity_ = 0;
+  bool ticking_ = false;
   int failures_ = 0;
   int64_t not_before_ = 0;
   uint64_t shown_ = 0;       // counts reveals, so that an old timer does not end a new one

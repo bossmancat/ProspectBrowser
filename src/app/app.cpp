@@ -101,23 +101,28 @@ int App::Run(int show) {
   messages_ = CreateWindowExW(WS_EX_TOOLWINDOW, kMessageClass, instance.c_str(), WS_POPUP, 0, 0, 0, 0, nullptr, nullptr,
                               wc.hInstance, nullptr);
 
+  std::error_code ec;
+  fs::create_directories(data_, ec);  // a failure shows when the profile opens
+  settings_ = Settings::Load(data_ / L"settings.json");
+  CreateEnvironment();
+  auto suffixes = std::make_shared<PublicSuffixes>();
+  suffixes->Load(EmbeddedFile("public_suffix_list.dat"));
+  suffixes_ = suffixes;
+  BrowserWindow::RegisterClasses();
+
   try {
-    InitCrypto();
     OpenProfile();
+    // The engine starts with the first view and needs a third of a second for it. So the window
+    // comes as early as possible, and the rest gets ready meanwhile.
+    OpenArguments(args, true);
+    InitCrypto();
     passwords_.Start(data_, messages_);
   } catch (const std::exception& e) {
     MessageBoxW(nullptr, (L"The profile folder cannot be used:\n" + data_.wstring() + L"\n\n" + Widen(e.what())).c_str(),
                 L"Prospect", MB_ICONERROR);
     return 1;
   }
-  auto suffixes = std::make_shared<PublicSuffixes>();
-  suffixes->Load(EmbeddedFile("public_suffix_list.dat"));
-  suffixes_ = suffixes;
   LoadFilters();
-
-  BrowserWindow::RegisterClasses();
-  OpenArguments(args, true);
-  CreateEnvironment();
   std::function<void()> tick = [this, &tick] {
     Guard([&] { Tick(); });
     After(30000, tick);
@@ -139,7 +144,6 @@ int App::Run(int show) {
 
 void App::OpenProfile() {
   fs::create_directories(data_);
-  settings_ = Settings::Load(data_ / L"settings.json");
   fs::path file = data_ / L"profile.db";
   std::string path = Narrow(file.wstring());
   try {
@@ -406,7 +410,11 @@ void App::SaveSession() {
   Session session;
   for (auto& w : windows_)
     if (!w->is_private()) session.push_back(w->ToSession());
-  if (!session.empty()) Guard([&] { storage_->SaveSession(session); });
+  if (session.empty() || session == saved_session_) return;
+  Guard([&] {
+    storage_->SaveSession(session);
+    saved_session_ = std::move(session);
+  });
 }
 
 void App::Broadcast(const json& message, bool include_private) {
@@ -473,12 +481,14 @@ void App::WhenFiltersReady(std::function<void()> f) {
 void App::LoadFilters() {
   // Downloaded lists win over the bundled ones.
   std::thread([this, folder = data_ / L"lists", suffixes = suffixes_] {
-    auto engine = std::make_shared<FilterEngine>(suffixes);
+    std::string files[2];
+    std::string_view lists[2];
+    int i = 0;
     for (const char* name : {"easylist.txt", "easyprivacy.txt"}) {
-      std::string text;
-      if (ReadFile(folder / name, text)) engine->AddList(text);
-      else engine->AddList(EmbeddedFile(name));
+      lists[i] = ReadFile(folder / name, files[i]) ? std::string_view(files[i]) : EmbeddedFile(name);
+      i++;
     }
+    auto engine = std::make_shared<FilterEngine>(suffixes, std::initializer_list<std::string_view>{lists[0], lists[1]});
     Post([this, engine] {
       filters_ = engine;
       auto waiters = std::move(filter_waiters_);

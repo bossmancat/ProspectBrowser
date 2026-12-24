@@ -25,7 +25,13 @@ class UiView : public std::enable_shared_from_this<UiView> {
   };
 
   UiView(HWND window, const char* document, COREWEBVIEW2_COLOR background, Events events);
-  void Create(ICoreWebView2Environment10* env, IDCompositionDesktopDevice* device, IDCompositionVisual* visual);
+  void Create(ICoreWebView2Environment10* env);
+  void SetTarget(IDCompositionDesktopDevice* device, IDCompositionVisual* visual) {  // before Create reports back
+    device_ = device;
+    visual_ = visual;
+  }
+  bool created() const { return env_ != nullptr; }
+  bool ready() const { return ready_; }
   void Close();
 
   void Post(const json& message);
@@ -58,6 +64,8 @@ class UiView : public std::enable_shared_from_this<UiView> {
   bool ready_ = false, tracking_ = false, want_focus_ = false;
   std::vector<std::wstring> queue_;
   SecureBytes password_, notes_;
+  ComPtr<IDCompositionDesktopDevice> device_;
+  ComPtr<IDCompositionVisual> visual_;
   ComPtr<ICoreWebView2Environment10> env_;
   ComPtr<ICoreWebView2CompositionController> composition_;
   ComPtr<ICoreWebView2Controller> controller_;

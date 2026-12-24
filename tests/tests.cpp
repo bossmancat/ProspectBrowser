@@ -124,9 +124,7 @@ TEST_CASE("search and origin helpers") {
 }
 
 static FilterEngine Engine(std::string_view rules) {
-  FilterEngine e(Suffixes());
-  e.AddList(rules);
-  return e;
+  return FilterEngine(Suffixes(), {rules});
 }
 
 TEST_CASE("filter matching: patterns") {
@@ -175,6 +173,37 @@ TEST_CASE("filter matching: options") {
   CHECK_FALSE(e.ShouldBlock("https://csp.test/a", "site.test", kScript));
 }
 
+// An expression is only tried on URLs that contain the text it needs. These would break if that
+// text were read out of it wrongly.
+TEST_CASE("filter matching: expressions") {
+  auto hit = [](std::string_view rule, const char* url) {
+    return Engine(rule).ShouldBlock(url, "site.test", kScript);
+  };
+  CHECK(hit("/ads?[0-9]\\.js/", "https://cdn.test/ad1.js"));
+  CHECK(hit("/ads?[0-9]\\.js/", "https://cdn.test/ADS1.JS"));
+  CHECK(hit("/(foo|bar)-unit\\d+/", "https://cdn.test/bar-unit7"));
+  CHECK_FALSE(hit("/(foo|bar)-unit\\d+/", "https://cdn.test/baz-unit7"));
+  CHECK(hit("/first\\d|second\\d/", "https://cdn.test/second2"));
+  CHECK(hit("/track(er)?[a-z]{0,2}x{0,1}\\/go/", "https://cdn.test/track/go"));
+  CHECK(hit("/pi+xel\\d/", "https://cdn.test/piiixel1"));
+  CHECK(hit("/\\x61dv\\d/", "https://cdn.test/adv1"));
+  CHECK(hit("/[(|]?a\\.b[)]*c\\d/", "https://cdn.test/a.bc1"));
+}
+
+TEST_CASE("filter matching: several lists, and rules without a word to look up") {
+  std::string first = "||one.test^\n-banner-*$domain=a.test|~x.a.test\n@@||one.test/ok/\n", second = "||two.test^\n@@||two.test^$domain=y.x.a.test\n";
+  FilterEngine e(Suffixes(), {first, second});
+  CHECK(e.rule_count() == 5);
+  CHECK(e.ShouldBlock("https://one.test/a", "site.test", kScript));
+  CHECK_FALSE(e.ShouldBlock("https://one.test/ok/a", "site.test", kScript));
+  CHECK(e.ShouldBlock("https://two.test/a", "x.a.test", kScript));
+  CHECK_FALSE(e.ShouldBlock("https://two.test/a", "y.x.a.test", kScript));
+  CHECK(e.ShouldBlock("https://cdn.test/my-banner-1.js", "www.a.test", kScript));
+  CHECK_FALSE(e.ShouldBlock("https://cdn.test/my-banner-1.js", "y.x.a.test", kScript));
+  CHECK_FALSE(e.ShouldBlock("https://cdn.test/my-banner-1.js", "aa.test", kScript));
+  CHECK(FilterEngine(Suffixes(), {}).ShouldBlock("https://one.test/", "a.test", kScript) == false);
+}
+
 TEST_CASE("filter matching: exceptions") {
   auto e = Engine("||ads.test^\n@@||ads.test/ok/$domain=good.test\n||evil.test^$important\n@@||evil.test^\n");
   CHECK(e.ShouldBlock("https://ads.test/ok/a.js", "site.test", kScript));
@@ -195,10 +224,9 @@ TEST_CASE("filter matching: element hiding") {
 }
 
 TEST_CASE("bundled lists load and are fast enough") {
-  FilterEngine e(Suffixes());
+  std::string easylist = ReadList("easylist.txt"), easyprivacy = ReadList("easyprivacy.txt");
   auto t0 = std::chrono::steady_clock::now();
-  e.AddList(ReadList("easylist.txt"));
-  e.AddList(ReadList("easyprivacy.txt"));
+  FilterEngine e(Suffixes(), {easylist, easyprivacy});
   auto t1 = std::chrono::steady_clock::now();
   CHECK(e.rule_count() > 50000);
   CHECK(e.ShouldBlock("https://securepubads.g.doubleclick.net/tag/js/gpt.js", "news.test", kScript));

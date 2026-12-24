@@ -22,6 +22,7 @@ interface World {
     return (target: unknown) => get.call(target) as T;
   };
   const rootOf = getter<Element | null>(Document.prototype, 'documentElement');
+  const nameOf = getter<string>(Element.prototype, 'localName');
   const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
   const all = (root: ParentNode, selector: string): Element[] => {
     const prototype = root instanceof Document ? Document.prototype : root instanceof Element ? Element.prototype : DocumentFragment.prototype;
@@ -35,13 +36,39 @@ interface World {
   };
 
   // Every input, including those inside the open shadow roots of custom elements.
-  function inputs(root: ParentNode = document): HTMLInputElement[] {
+  function walk(root: ParentNode): HTMLInputElement[] {
     const found: HTMLInputElement[] = [];
     for (const e of all(root, '*')) {
       if (e instanceof HTMLInputElement) found.push(e);
-      else if (e.localName.includes('-') && e.shadowRoot) found.push(...inputs(e.shadowRoot));
+      else if (nameOf(e).includes('-') && e.shadowRoot) found.push(...walk(e.shadowRoot));
     }
     return found;
+  }
+
+  // Looking at every element is slow on large pages that never stop changing. So the custom
+  // elements are remembered, new parts of the page are searched for more of them once, and the
+  // whole page is walked only when one of them really holds an input.
+  let custom: Set<Element> | null = null;
+  let observer: MutationObserver | null = null;
+  let added: Element[] = [];
+  function note(records: MutationRecord[]): void {
+    for (const r of records) for (const n of r.addedNodes) if (n instanceof Element) added.push(n);
+  }
+  function inputs(): HTMLInputElement[] {
+    if (!observer) return walk(document);
+    note(observer.takeRecords());
+    const fresh = custom ? added : [rootOf(document)];
+    custom ??= new Set();
+    added = [];
+    for (const part of fresh) {
+      if (!part?.isConnected) continue;
+      for (const e of [part, ...all(part, '*')]) if (nameOf(e).includes('-')) custom.add(e);
+    }
+    for (const e of custom) {
+      if (!e.isConnected) custom.delete(e);
+      else if (e.shadowRoot && walk(e.shadowRoot).length) return walk(document);
+    }
+    return all(document, 'input').filter(e => e instanceof HTMLInputElement);
   }
 
   function visible(e: HTMLElement): boolean {
@@ -97,7 +124,7 @@ interface World {
 
   interface Fields { username: HTMLInputElement | null; password: HTMLInputElement | null }
   function find(): Fields {
-    const fields = inputs().filter(usable);
+    const fields = inputs().filter(e => (isPassword(e) || isText(e)) && usable(e));
     const passwords = fields.filter(e => isPassword(e) && !isNew(e));
     const password = passwords.find(e => attribute(e, 'autocomplete').includes('current-password')) ?? passwords[0] ?? null;
     let username: HTMLInputElement | null = null;
@@ -122,10 +149,15 @@ interface World {
     last = state;
     notify(state);
   }
+  let pause = 200;
   const schedule = () => {
     if (scheduled) return;
     scheduled = true;
-    setTimeout(report, 200);
+    setTimeout(() => {
+      const start = performance.now();
+      report();
+      pause = Math.min(2000, Math.max(200, (performance.now() - start) * 50)); // at most 2% of the page's time
+    }, pause);
   };
   // Native code calls this once it listens.
   let started = false;
@@ -134,7 +166,11 @@ interface World {
     schedule();
     if (started) return;
     started = true;
-    new MutationObserver(schedule).observe(document, {
+    observer = new MutationObserver(records => {
+      note(records);
+      schedule();
+    });
+    observer.observe(document, {
       childList: true, subtree: true, attributes: true, attributeFilter: ['type', 'class', 'style', 'hidden', 'disabled', 'open', 'autocomplete'],
     });
     for (const event of ['focusin', 'load', 'transitionend']) addEventListener(event, schedule, true);

@@ -27,14 +27,18 @@ void Passwords::Start(const std::filesystem::path& data, HWND messages) {
     hello_available_ = yes;
     if (yes) Changed();
   });
-  Tick();
 }
 
 json Passwords::State() {
   return {{"type", "vault"}, {"exists", vault_->exists()}, {"unlocked", unlocked()}, {"damaged", vault_->damaged()},
           {"helloAvailable", hello_available_}, {"hello", unlocked() && vault_->Hello().has_value()}};
 }
-void Passwords::Changed() { app().Broadcast(State()); }
+void Passwords::Changed() {
+  app().Broadcast(State());
+  if (!unlocked() || ticking_) return;
+  ticking_ = true;
+  app().After(2000, [this] { Tick(); });
+}
 
 // ---- Locking
 
@@ -53,16 +57,17 @@ void Passwords::Lock() {
 
 // Idle means no input to Prospect: typing in another program does not keep the vault open.
 void Passwords::Tick() {
-  if (unlocked()) {
-    DWORD process = 0;
-    HWND front = GetForegroundWindow();
-    GetWindowThreadProcessId(front, &process);
-    LASTINPUTINFO input{sizeof input};
-    // A minimised window can stay "in front" when nothing else takes over.
-    if (process == GetCurrentProcessId() && !IsIconic(front) && GetLastInputInfo(&input))
-      last_activity_ = (std::max)(last_activity_, NowMs() - (int64_t)(GetTickCount() - input.dwTime));
-    if (NowMs() - last_activity_ >= app().settings().vault_lock_minutes * 60000ll) Lock();
-  }
+  ticking_ = false;
+  if (!unlocked()) return;
+  DWORD process = 0;
+  HWND front = GetForegroundWindow();
+  GetWindowThreadProcessId(front, &process);
+  LASTINPUTINFO input{sizeof input};
+  // A minimised window can stay "in front" when nothing else takes over.
+  if (process == GetCurrentProcessId() && !IsIconic(front) && GetLastInputInfo(&input))
+    last_activity_ = (std::max)(last_activity_, NowMs() - (int64_t)(GetTickCount() - input.dwTime));
+  if (NowMs() - last_activity_ >= app().settings().vault_lock_minutes * 60000ll) return Lock();
+  ticking_ = true;
   app().After(2000, [this] { Tick(); });
 }
 

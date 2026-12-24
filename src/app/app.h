@@ -89,6 +89,7 @@ class App {
   std::vector<BrowserWindow*> activation_order_;  // most recent last
   std::map<UINT_PTR, std::function<void()>> timers_;
   UINT_PTR next_timer_ = 1;
+  Session saved_session_;
   bool session_pending_ = false, quitting_ = false, engine_restarting_ = false;
   int engine_crashes_ = 0;
   std::unordered_map<std::string, std::string> icons_;  // key -> data URL

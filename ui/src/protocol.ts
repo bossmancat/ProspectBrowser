@@ -37,7 +37,7 @@ export interface Tab {
 
 export interface WindowState {
   type: 'state';
-  tabs: Tab[];
+  tabs: Tab[]; // a tab that has not changed is the same object as before
   active: number;
   private: boolean;
   maximized: boolean;
@@ -286,7 +286,7 @@ export interface PermissionPrompt {
 // ---- Native -> documents
 
 export type Incoming =
-  | WindowState
+  | (Omit<WindowState, 'tabs'> & { tabs: (Tab | number)[] }) // an id stands for a tab that has not changed
   | { type: 'icon'; key: string; url: string }
   | { type: 'settings'; settings: Settings }
   | { type: 'bookmarks'; items: Bookmark[] }

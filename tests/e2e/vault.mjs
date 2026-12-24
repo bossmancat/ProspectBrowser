@@ -156,6 +156,9 @@ export function hostileTests(test, { A, B }) {
     await shows(b, 'form');
     await (await b.target('/late')).eval(`document.body.innerHTML = '<p>done</p>'`);
     await shows(b, 'none');
+    await b.go(`${A}/late-shadow`);
+    await shows(b, 'form');
+    await shows(b, 'none');
     await b.go(`${A}/plain`);
     assert.equal((await b.tab()).login, 'none');
   });

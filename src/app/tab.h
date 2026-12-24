@@ -81,6 +81,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   void Create();
   void Attach();
   void AttachFilter();
+  void UpdateFilter();
   void AttachAgent(std::function<void()> ready);
   void OnContentLoading(bool error_page);
   void OnNavigationCompleted(bool success, int status, int http_status);
@@ -111,6 +112,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   bool can_back_ = false, can_forward_ = false, typed_ = false, reload_ = false, history_move_ = false, committed_ = false;
   bool shield_ = true;  // blocking is on for the current site
   bool hung_ = false;
+  bool attached_ = false, filtering_ = false;  // requests come past us
   // A popup that turned into a download: the engine has dropped the contents of the view, and
   // resizing or hiding it now would crash the browser process (seen with runtime 150).
   bool hollow_ = false;

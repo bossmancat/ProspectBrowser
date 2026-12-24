@@ -26,7 +26,7 @@ KeyPress ReadKey(ICoreWebView2AcceleratorKeyPressedEventArgs* args, bool* down) 
 UiView::UiView(HWND window, const char* document, COREWEBVIEW2_COLOR background, Events events)
     : window_(window), document_(document), background_(background), events_(std::move(events)) {}
 
-void UiView::Create(ICoreWebView2Environment10* env, IDCompositionDesktopDevice* device, IDCompositionVisual* visual) {
+void UiView::Create(ICoreWebView2Environment10* env) {
   env_ = env;
   ready_ = false;
   // A private profile of its own: the UI shares no storage with pages and writes nothing.
@@ -36,22 +36,20 @@ void UiView::Create(ICoreWebView2Environment10* env, IDCompositionDesktopDevice*
   options->put_IsInPrivateModeEnabled(TRUE);
   if (auto o3 = As<ICoreWebView2ControllerOptions3>(options)) o3->put_DefaultBackgroundColor(background_);
   std::weak_ptr<UiView> weak = weak_from_this();
-  ComPtr<IDCompositionDesktopDevice> dev = device;
-  ComPtr<IDCompositionVisual> vis = visual;
   env->CreateCoreWebView2CompositionControllerWithOptions(
       window_, options.Get(),
       Callback<ICoreWebView2CreateCoreWebView2CompositionControllerCompletedHandler>(
-          [weak, dev, vis](HRESULT hr, ICoreWebView2CompositionController* created) -> HRESULT {
+          [weak](HRESULT hr, ICoreWebView2CompositionController* created) -> HRESULT {
             auto self = weak.lock();
-            if (!self || FAILED(hr)) {
+            if (!self || !self->env_ || FAILED(hr)) {
               if (FAILED(hr)) Log("UI view failed: " + std::to_string(hr));
               if (auto c = As<ICoreWebView2Controller>(created)) c->Close();
               return S_OK;
             }
             self->composition_ = created;
             self->controller_ = As<ICoreWebView2Controller>(created);
-            self->composition_->put_RootVisualTarget(vis.Get());
-            dev->Commit();
+            self->composition_->put_RootVisualTarget(self->visual_.Get());
+            self->device_->Commit();
             self->Attach();
             return S_OK;
           })
@@ -63,6 +61,7 @@ void UiView::Close() {
   controller_ = nullptr;
   composition_ = nullptr;
   web_ = nullptr;
+  env_ = nullptr;
   ready_ = false;
   queue_.clear();
 }

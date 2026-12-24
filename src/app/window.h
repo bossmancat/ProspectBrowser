@@ -113,6 +113,7 @@ class BrowserWindow {
   void StopFind();
   void OpenFileDialog();
   void UpdateTitle();
+  void UiReady();
   int IndexOf(int id) const;
   int PinnedCount() const;
 
@@ -148,6 +149,9 @@ class BrowserWindow {
   int next_prompt_ = 1, shown_prompt_ = 0;
 
   std::set<std::string> sent_icons_;
+  std::unordered_map<int, json> sent_tabs_;  // what the UI knows
+  uint64_t state_sent_ = 0;
+  std::string window_title_;
   std::vector<std::vector<std::pair<int, SessionTab>>> closed_;  // private windows only
   ComPtr<ICoreWebView2Find> find_;
   std::string find_text_;

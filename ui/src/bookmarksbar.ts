@@ -57,15 +57,15 @@ function button(item: Bookmark, iconOf: (url: string) => string | undefined): HT
   return element;
 }
 
-let drawn = '';
+let drawn: unknown[] = [];
 
 export function renderBookmarksBar(): void {
   const bar = byId('bookmarks-bar');
   bar.hidden = !model.settings?.bookmarksBar;
   if (bar.hidden) return;
-  const signature = JSON.stringify([innerWidth, known.size, model.bookmarks]);
-  if (signature === drawn) return;
-  drawn = signature;
+  const now = [innerWidth, known.size, model.bookmarks];
+  if (now.every((value, i) => value === drawn[i])) return;
+  drawn = now;
 
   const items = model.bookmarks.filter(b => b.parent === BOOKMARKS_BAR);
   const iconOf = siteIcons(items.map(b => b.url), renderBookmarksBar);

@@ -63,8 +63,10 @@ export function render(): void {
   const { state, settings } = model;
   if (!state || !settings) return;
   byId('private-badge').hidden = !state.private;
-  maximize.replaceChildren(icon(state.maximized ? 'restore' : 'maximize'));
-  maximize.setAttribute('aria-label', state.maximized ? 'Restore' : 'Maximize');
+  if (maximize.ariaLabel !== (state.maximized ? 'Restore' : 'Maximize')) {
+    maximize.replaceChildren(icon(state.maximized ? 'restore' : 'maximize'));
+    maximize.ariaLabel = state.maximized ? 'Restore' : 'Maximize';
+  }
   const tab = activeTab();
   if (!tab) return;
   renderTabs(state);
@@ -77,7 +79,8 @@ export function render(): void {
 
 on('state', message => {
   const switched = message.active !== model.state?.active;
-  model.state = message;
+  const known = new Map(model.state?.tabs.map(t => [t.id, t]));
+  model.state = { ...message, tabs: message.tabs.map(t => (typeof t === 'number' ? known.get(t)! : t)) };
   if (switched || activeTab()?.page !== 'web') closeFindBar(false);
   render();
 });

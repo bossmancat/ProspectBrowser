@@ -6,7 +6,26 @@
     <link rel="stylesheet" href="base.css">
     <link rel="stylesheet" href="ui.css">
     <link rel="stylesheet" href="pages.css">
+    <link rel="icon" href="data:,">
     <script type="module" src="ui.js"></script>
+    <!-- All at once, instead of one level of imports after the other. -->
+    <link rel="modulepreload" href="bridge.js">
+    <link rel="modulepreload" href="dom.js">
+    <link rel="modulepreload" href="icons.js">
+    <link rel="modulepreload" href="protocol.js">
+    <link rel="modulepreload" href="address.js">
+    <link rel="modulepreload" href="findbar.js">
+    <link rel="modulepreload" href="tabs.js">
+    <link rel="modulepreload" href="bookmarksbar.js">
+    <link rel="modulepreload" href="menus.js">
+    <link rel="modulepreload" href="pages.js">
+    <link rel="modulepreload" href="newtab.js">
+    <link rel="modulepreload" href="bookmarks.js">
+    <link rel="modulepreload" href="history.js">
+    <link rel="modulepreload" href="passwords.js">
+    <link rel="modulepreload" href="problem.js">
+    <link rel="modulepreload" href="secrets.js">
+    <link rel="modulepreload" href="settings.js">
   </head>
   <body>
     <header id="chrome">

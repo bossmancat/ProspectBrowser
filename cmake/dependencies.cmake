@@ -42,6 +42,8 @@ target_include_directories(sodium SYSTEM PUBLIC ${CMAKE_BINARY_DIR}/sodium ${lib
 target_include_directories(sodium PRIVATE ${CMAKE_BINARY_DIR}/sodium/sodium ${libsodium_SOURCE_DIR}/src/libsodium/include/sodium)
 target_compile_definitions(sodium PUBLIC SODIUM_STATIC PRIVATE inline=__inline NATIVE_LITTLE_ENDIAN _CRT_SECURE_NO_WARNINGS)
 target_compile_options(sodium PRIVATE /W0)
+# Whole-program optimization could undo what this code does to take constant time.
+set_target_properties(sodium PROPERTIES INTERPROCEDURAL_OPTIMIZATION_RELEASE OFF)
 
 # Both headers are included as <name/header>.
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/include/nlohmann)

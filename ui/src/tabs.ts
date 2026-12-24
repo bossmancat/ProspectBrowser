@@ -7,6 +7,7 @@ import { model } from './ui.js';
 
 const strip = byId('tabs');
 const elements = new Map<number, HTMLElement>();
+const drawn = new WeakMap<HTMLElement, { tab: Tab; active: boolean; signature: string }>();
 
 byId('new-tab-slot').append(iconButton('add', 'New tab (Ctrl+T)', () => send({ type: 'command', name: 'new-tab' })));
 
@@ -45,9 +46,11 @@ function create(id: number): HTMLElement {
 }
 
 function update(element: HTMLElement, tab: Tab, active: boolean): void {
+  const before = drawn.get(element);
+  if (before?.tab === tab && before.active === active) return;
   const signature = JSON.stringify([tab.title, tab.icon, tab.loading, tab.audible, tab.muted, tab.pinned, tab.asleep, tab.page, active]);
-  if (element.dataset.signature === signature) return;
-  element.dataset.signature = signature;
+  drawn.set(element, { tab, active, signature });
+  if (before?.signature === signature) return;
   element.classList.toggle('pinned', tab.pinned);
   element.classList.toggle('asleep', tab.asleep);
   element.setAttribute('aria-selected', String(active));
@@ -68,8 +71,9 @@ let shownActive = 0;
 
 export function renderTabs(state: WindowState): void {
   if (dragging) return;
+  const open = new Set(state.tabs.map(t => t.id));
   for (const [id, element] of elements) {
-    if (state.tabs.some(t => t.id === id)) continue;
+    if (open.has(id)) continue;
     element.remove();
     elements.delete(id);
   }

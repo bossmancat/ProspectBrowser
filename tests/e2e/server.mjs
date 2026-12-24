@@ -63,6 +63,13 @@ const pages = {
     <div style="position:relative;width:200px;height:30px"><input class=h type=password style="position:absolute;inset:0"><div style="position:absolute;inset:0;background:#fff">cover</div></div></form>`,
   '/shadow': `<title>Shadow</title><login-box></login-box><script>customElements.define('login-box', class extends HTMLElement { connectedCallback() {
     this.attachShadow({ mode: 'open' }).innerHTML = '<input id=u autocomplete=username><input id=p type=password><button>Go</button>'; } })</script>`,
+  // A login inside nested custom elements that arrive after the page has settled.
+  '/late-shadow': `<title>Late shadow</title><body><p>wait</p><script>
+    customElements.define('inner-login', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<input id=u autocomplete=username><input id=p type=password>'; } });
+    customElements.define('outer-box', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<inner-login></inner-login>'; } });
+    setTimeout(() => { const d = document.createElement('div'); d.innerHTML = '<section><outer-box></outer-box></section>'; document.body.append(d); }, 900);
+    setTimeout(() => { document.querySelector('div').remove(); }, 4000);
+  </script></body>`,
   '/late': `<title>Late</title><script>setTimeout(() => { document.body.innerHTML = '<input id=u name=user><input id=p type=password>'; }, 700)</script><body></body>`,
   '/plain': '<title>Plain</title><p>Dark text on whatever the browser provides.</p>',
   '/dark': '<title>Dark</title><style>html{background:#000;color:#fff}</style><p>dark</p>',

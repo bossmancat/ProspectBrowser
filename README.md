@@ -59,6 +59,17 @@ main window (HWND)
 | `resources/lists` | Bundled EasyList, EasyPrivacy and Public Suffix List |
 | `tests` | Unit tests; `tests/e2e` drives the browser over the DevTools protocol |
 
+### Speed
+
+What keeps it quick, so that it stays that way:
+
+- **The engine starts first.** It takes about 0.4 s to come up and only begins with the first view, so `App::Run` asks for that view as soon as a bare window exists. The overlay view follows once the toolbars are up.
+- **Requests.** Every request of a page passes through `FilterEngine::ShouldBlock`, on 116,000 rules. Regular expressions run only on URLs that contain the text they need. With blocking off, the engine does not ask at all.
+- **State.** Tabs that have not changed go to the UI as a bare id, at most once per frame.
+- **Pages.** The form detection remembers custom elements instead of walking the page after every change.
+
+Measured on an i7-10700K against the version before (medians): a restored page appears after 0.66 s instead of 0.73 s; a page with 300 ads and 300 images loads in 354 ms instead of 386 ms; an ordinary request costs the filter about 3 µs instead of 24 µs; the app's own process uses 14 MB instead of 45 MB. The rest of the memory, about 225 MB with one empty tab, belongs to the engine.
+
 ### Data
 
 Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db` (SQLite: history, bookmarks, session, downloads, site choices, icons), `vault.db` (the encrypted logins), `lists` (updated filter lists) and `WebView` (the engine's cookies, cache and storage). A damaged `settings.json` or `profile.db` is renamed to `.bad` and replaced.
