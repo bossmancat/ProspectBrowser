@@ -28,7 +28,7 @@
 
 /* ---- Lists and settings */
 .content { max-width: 800px; margin: 0 auto; padding: 0 24px 64px; }
-.content > header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 24px 0 16px; background: var(--background); }
+.content header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 24px 0 16px; background: var(--background); }
 .content h1 { flex: 1; font: 600 24px/32px 'Segoe UI Variable Display', 'Segoe UI', sans-serif; }
 .content h2 { padding: 24px 0 8px; font-weight: 600; }
 .content h3 { padding: 16px 0 8px; font-weight: 600; }
@@ -90,3 +90,30 @@ input[type='checkbox'] { width: 16px; height: 16px; flex: none; accent-color: va
 .problem dd { margin: 0; overflow-wrap: anywhere; }
 .problem details .button { margin-top: 12px; }
 .row.dragging { opacity: 0.5; }
+
+/* ---- Passwords */
+.passwords { max-width: 880px; }
+.passwords .button { display: inline-flex; align-items: center; gap: 8px; }
+.vault-card { display: grid; justify-items: center; gap: 12px; max-width: 460px; margin: 0 auto; padding-top: 12vh; text-align: center; text-wrap: balance; }
+.vault-card .art { height: 220px; border-bottom: 2px solid var(--accent); }
+.bad { color: var(--danger); }
+.notice { margin-bottom: 8px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.summary { padding: 0 8px 8px; }
+.secret { font-family: 'Cascadia Mono', Consolas, monospace; }
+.login { min-height: 48px; }
+.login .link { height: 44px; }
+.login .names { display: grid; min-width: 0; line-height: 18px; }
+.login .secret { max-width: 320px; overflow-wrap: anywhere; user-select: text; }
+.flag { padding: 0 8px; border: 1px solid var(--danger); border-radius: var(--radius); color: var(--danger); }
+.editor { display: grid; gap: 12px; max-width: 560px; }
+.editor h2 { padding: 0; font-size: 16px; }
+.editor label, .notes { display: grid; gap: 4px; justify-items: start; }
+.editor .check { display: flex; }
+.line { display: flex; align-items: center; gap: 8px; width: 100%; }
+.line .field { flex: 1; min-width: 0; }
+textarea.field { width: 100%; height: auto; padding: 8px; resize: vertical; }
+.generator { display: grid; gap: 12px; padding: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.generated { flex: 1; min-height: 24px; font-size: 15px; overflow-wrap: anywhere; user-select: text; }
+.generator input[type='range'] { flex: 1; accent-color: var(--accent); }
+.generator .size { width: 96px; }
+.classes { display: flex; gap: 16px; }

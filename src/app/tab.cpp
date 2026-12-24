@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 #include "app/app.h"
 
@@ -31,6 +32,7 @@ const char* PageName(Page page) {
     case Page::Settings: return "settings";
     case Page::History: return "history";
     case Page::Bookmarks: return "bookmarks";
+    case Page::Passwords: return "passwords";
     case Page::Error: return "error";
     case Page::Certificate: return "certificate";
     case Page::Crash: return "crash";
@@ -73,6 +75,12 @@ std::string Tab::SecurityState() const {
   return local ? "local" : "insecure";
 }
 
+std::string Tab::LoginPageOrigin() const {
+  if (!web_ || page_ != Page::Web || !committed_ || SecurityState() == "certificate") return {};
+  std::string source = GetText(web_.Get(), &ICoreWebView2::get_Source);
+  return source.starts_with("https://") || source.starts_with("http://") ? OriginOf(source) : std::string();
+}
+
 json Tab::ToJson() const {
   json j = {{"id", id_},
             {"title", title_},
@@ -90,6 +98,9 @@ json Tab::ToJson() const {
             {"blocked", blocked_},
             {"blockedPopups", blocked_popups_.size()},
             {"shield", shield_ && app().settings().blocking},
+            {"login", !agent_ || agent_->forms() == PageAgent::Forms::None ? "none"
+                      : agent_->forms() == PageAgent::Forms::Usable        ? "form"
+                                                                           : "frame"},
             {"zoom", zoom_}};
   if (page_ == Page::Error) j["error"] = {{"status", error_status_}, {"host", HostOf(url_)}};
   if (page_ == Page::Certificate)
@@ -109,7 +120,8 @@ void Tab::ShowInternal(Page page) {
   title_ = page == Page::NewTab     ? "New tab"
            : page == Page::Settings ? "Settings"
            : page == Page::History  ? "History"
-                                    : "Bookmarks";
+           : page == Page::Passwords ? "Passwords"
+                                     : "Bookmarks";
   icon_.clear();
   window_->TabPageChanged(this);
 }
@@ -117,7 +129,7 @@ void Tab::ShowInternal(Page page) {
 void Tab::RestoreAsleep(const SessionTab& saved) {
   pinned = saved.pinned;
   muted_ = saved.muted;
-  for (Page page : {Page::NewTab, Page::Settings, Page::History, Page::Bookmarks}) {
+  for (Page page : {Page::NewTab, Page::Settings, Page::History, Page::Bookmarks, Page::Passwords}) {
     if (saved.url == std::string("prospect://") + PageName(page)) {
       ShowInternal(page);
       return;
@@ -321,6 +333,8 @@ void Tab::Close() {
       controller_->Close();
     }
   }
+  if (agent_) agent_->Detach();
+  agent_ = nullptr;
   controller_ = nullptr;
   web_ = nullptr;
   bounds_ = {};
@@ -560,10 +574,19 @@ void Tab::Attach() {
     popup_deferral_->Complete();
     popup_args_ = nullptr;
     popup_deferral_ = nullptr;
+    AttachAgent([] {});  // may come after the first document, which it then joins
   } else {
     AttachFilter();
-    std::string url = to_load_;
-    if (FAILED(web_->Navigate(Widen(url).c_str()))) OnNavigationCompleted(false, COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR, 0);
+    // The first page waits for the agent, but not for long.
+    auto go = [weak, started = std::make_shared<bool>(false)] {
+      auto self = weak.lock();
+      if (!self || !self->web_ || std::exchange(*started, true)) return;
+      std::string url = self->to_load_;
+      if (FAILED(self->web_->Navigate(Widen(url).c_str())))
+        self->OnNavigationCompleted(false, COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR, 0);
+    };
+    AttachAgent(go);
+    app().After(500, go);
   }
   window_->TabPageChanged(this);
 }
@@ -580,15 +603,30 @@ void Tab::AttachFilter() {
                                  &token);
 }
 
+void Tab::AttachAgent(std::function<void()> ready) {
+  std::weak_ptr<Tab> weak = weak_from_this();
+  PageAgent::Events events;
+  events.origin = [weak] {
+    auto self = weak.lock();
+    return self ? self->LoginPageOrigin() : std::string();
+  };
+  events.fields = [weak] {
+    if (auto self = weak.lock()) self->Changed();
+  };
+  events.username = [](const std::string&, SecureBytes) {};
+  events.login = [](const std::string&, SecureBytes, SecureBytes) {};
+  agent_ = std::make_shared<PageAgent>(std::move(events));
+  agent_->Attach(web_.Get(), !window_->is_private(), std::move(ready));
+}
+
 void Tab::ApplySettings() {
   if (!web_) return;
   ComPtr<ICoreWebView2Settings> settings;
   web_->get_Settings(&settings);
-  bool priv = window_->is_private();
   if (auto s8 = As<ICoreWebView2Settings8>(settings)) s8->put_IsReputationCheckingRequired(app().settings().smartscreen);
   if (auto s4 = As<ICoreWebView2Settings4>(settings)) {
-    s4->put_IsPasswordAutosaveEnabled(app().settings().save_passwords && !priv);
-    s4->put_IsGeneralAutofillEnabled(app().settings().autofill && !priv);
+    s4->put_IsPasswordAutosaveEnabled(FALSE);  // the vault does this, see passwords.h
+    s4->put_IsGeneralAutofillEnabled(FALSE);
   }
 }
 
@@ -628,6 +666,7 @@ void Tab::OnContentLoading(bool error_page) {
     page_ = Page::Web;
     window_->TabPageChanged(this);
   }
+  if (agent_) agent_->DocumentChanged();
   HideElements();
   ChooseBackground();
   Changed();

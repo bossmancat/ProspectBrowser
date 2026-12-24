@@ -2,7 +2,7 @@
 
 find_program(NPM npm.cmd REQUIRED)
 set(ui ${CMAKE_SOURCE_DIR}/ui)
-set(ui_modules protocol dom bridge icons ui tabs address findbar bookmarksbar pages newtab settings history bookmarks problem overlay menus panels)
+set(ui_modules protocol dom bridge icons ui tabs address findbar bookmarksbar pages newtab settings history bookmarks passwords secrets agent problem overlay menus panels)
 set(ui_static index.html overlay.html base.css ui.css pages.css overlay.css)
 set(ui_sources "")
 set(ui_outputs "")
@@ -31,7 +31,7 @@ add_custom_command(
 
 # ---- Browser
 
-set(lists easylist.txt easyprivacy.txt public_suffix_list.dat)
+set(lists easylist.txt easyprivacy.txt public_suffix_list.dat eff_large_wordlist.txt)
 set(list_paths "")
 foreach(l ${lists})
   list(APPEND files "${l}=${CMAKE_SOURCE_DIR}/resources/lists/${l}")
@@ -50,11 +50,12 @@ set_source_files_properties(${CMAKE_BINARY_DIR}/ui_files.rc PROPERTIES OBJECT_DE
 set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/app.rc PROPERTIES
   OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/prospect.ico;${CMAKE_SOURCE_DIR}/resources/app.manifest")
 add_executable(ProspectBrowser WIN32
-  main.cpp app.cpp window.cpp window_messages.cpp tab.cpp downloads.cpp ui_view.cpp resources.cpp
+  main.cpp app.cpp window.cpp window_messages.cpp tab.cpp downloads.cpp
+  page_agent.cpp passwords.cpp password_dialog.cpp ui_view.cpp resources.cpp
   ${CMAKE_SOURCE_DIR}/src/setup/install.cpp
   ${CMAKE_SOURCE_DIR}/resources/app.rc ${CMAKE_BINARY_DIR}/ui_files.rc)
 target_compile_options(ProspectBrowser PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/bigobj>)
 target_link_libraries(ProspectBrowser PRIVATE core webview2_sdk
-  dcomp dwmapi shlwapi uiautomationcore winhttp comctl32 propsys ole32 oleaut32 shell32 user32 gdi32 advapi32 version)
+  dcomp dwmapi shlwapi uiautomationcore winhttp wtsapi32 comctl32 propsys ole32 oleaut32 shell32 user32 gdi32 advapi32 version)
 target_link_options(ProspectBrowser PRIVATE /MANIFEST:NO)
 set_target_properties(ProspectBrowser PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

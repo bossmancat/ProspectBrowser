@@ -1,4 +1,4 @@
-import { openOverlay, request } from './bridge.js';
+import { openOverlay, request, send } from './bridge.js';
 import { art, type Child, h } from './dom.js';
 import { iconButton } from './icons.js';
 import { RANGES } from './history.js';
@@ -17,7 +17,7 @@ function setting(title: string, detail: Child, control: HTMLElement): HTMLElemen
 
 export function permissionLabel(kind: string): string {
   return ({
-    camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', popups: 'Popups',
+    camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', popups: 'Popups', passwords: 'Offer to save passwords',
     clipboard: 'Read the clipboard', downloads: 'Download several files', files: 'Edit files', fonts: 'List your fonts',
     midi: 'MIDI devices', windows: 'Manage windows',
   } as Record<string, string>)[kind] ?? kind;
@@ -41,6 +41,16 @@ export function settingsPage(): Page {
   }
   const button = (label: string, onclick: () => void, className = '') => h('button', { type: 'button', class: `button ${className}`, onclick }, label);
   const section = (title: string, ...children: Child[]) => h('section', { id: title.toLowerCase().replaceAll(' ', '-') }, h('h2', {}, title), ...children);
+
+  // Native dialogs do the talking; this only has to report what went wrong.
+  function vaultRow(title: string, detail: string, label: string, method: 'vaultChangeMaster' | 'vaultRotate'): HTMLElement {
+    const text = h('span', {}, detail);
+    const control = button(label, () => {
+      void request(method, {}).then(done => { text.textContent = done ? 'Done.' : detail; }, (e: Error) => { text.textContent = e.message; });
+    });
+    updates.push(() => { control.disabled = !model.vault.unlocked; });
+    return setting(title, text, control);
+  }
 
   // ---- Search
   const engine = h('select', { onchange: () => void set({ searchEngine: engine.value }) });
@@ -103,8 +113,8 @@ export function settingsPage(): Page {
   const range = h('select', {}, ...RANGES.map(r => h('option', { value: r.value }, r.label)));
   const kinds: [string, string, boolean][] = [
     ['history', 'Browsing history', true], ['cookies', 'Cookies and site data (signs you out of most sites)', true],
-    ['cache', 'Cached files', true], ['downloads', 'Download history (files stay)', false], ['passwords', 'Saved passwords', false],
-    ['autofill', 'Saved form entries', false], ['sites', 'Site permissions, zoom levels and exceptions (all time)', false],
+    ['cache', 'Cached files', true], ['downloads', 'Download history (files stay)', false], ['passwords', 'Passwords the browser engine saved before Prospect had a vault', false],
+    ['autofill', 'Form entries the browser engine saved', false], ['sites', 'Site permissions, zoom levels and exceptions (all time)', false],
   ];
   const boxes = kinds.map(([name, label, checked]) => {
     const box = h('input', { type: 'checkbox', checked, name });
@@ -146,9 +156,16 @@ export function settingsPage(): Page {
       toggle('updateFilters', 'Keep the block lists up to date', 'Downloads the lists from easylist.to every four days.'),
       setting('Block lists', lists, updateButton),
       toggle('smartscreen', 'Check sites with Microsoft Defender SmartScreen',
-        'Warns about known phishing sites and malware. It sends the addresses you visit to Microsoft, so it is off unless you want it. Takes effect when Prospect restarts.'),
-      toggle('savePasswords', 'Offer to save passwords', 'Stored by the browser engine and encrypted with your Windows account.'),
-      toggle('autofill', 'Save and fill form entries')),
+        'Warns about known phishing sites and malware. It sends the addresses you visit to Microsoft, so it is off unless you want it. Takes effect when Prospect restarts.')),
+    section('Passwords',
+      setting('Saved logins', 'Encrypted with your master password.', button('Open passwords', () => send({ type: 'command', name: 'passwords' }))),
+      toggle('offerPasswords', 'Offer to save passwords', 'After you log in to a site. Never in private windows.'),
+      choice('vaultLockMinutes', 'Lock when idle', [
+        { value: '1', label: 'After 1 minute' }, { value: '5', label: 'After 5 minutes' }, { value: '10', label: 'After 10 minutes' },
+        { value: '30', label: 'After 30 minutes' }, { value: '60', label: 'After 1 hour' }, { value: '240', label: 'After 4 hours' },
+      ], 'The vault also locks when Windows is locked or goes to sleep, and when Prospect closes.', Number),
+      vaultRow('Master password', 'Changing it does not touch the saved logins.', 'Change', 'vaultChangeMaster'),
+      vaultRow('Vault key', 'Encrypts every login again with a new key.', 'Replace', 'vaultRotate')),
     section('Permissions',
       choice('camera', 'Camera', policy), choice('microphone', 'Microphone', policy),
       choice('location', 'Location', policy), choice('notifications', 'Notifications', policy),

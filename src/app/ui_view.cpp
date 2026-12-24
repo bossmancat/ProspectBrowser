@@ -129,8 +129,14 @@ void UiView::Attach() {
             auto self = weak.lock();
             if (!self || !GetText(args, &ICoreWebView2WebMessageReceivedEventArgs::get_Source).starts_with(kOrigin))
               return S_OK;
-            json message = json::parse(GetText(args, &ICoreWebView2WebMessageReceivedEventArgs::get_WebMessageAsJson),
-                                       nullptr, false);
+            LPWSTR raw = nullptr;
+            if (FAILED(args->get_WebMessageAsJson(&raw)) || !raw) return S_OK;
+            Guard([&] {
+              self->password_ = CutSecret(raw, L"\"passwordHex\":\"");
+              self->notes_ = CutSecret(raw, L"\"notesHex\":\"");
+            });
+            json message = json::parse(Narrow(raw), nullptr, false);
+            CoTaskMemFree(raw);
             if (!message.is_object() || !message.contains("type") || !message["type"].is_string()) return S_OK;
             Guard([&] {
               if (message["type"] == "ready") {
@@ -142,6 +148,8 @@ void UiView::Attach() {
                 self->events_.message(message);
               }
             });
+            self->password_ = {};
+            self->notes_ = {};
             return S_OK;
           })
           .Get(),
@@ -233,6 +241,15 @@ void UiView::Post(const json& message) {
   std::wstring text = Widen(message.dump(-1, ' ', false, json::error_handler_t::replace));
   if (ready_) web_->PostWebMessageAsJson(text.c_str());
   else queue_.push_back(std::move(text));
+}
+
+void UiView::PostSecret(const json& message, const SecureBytes& secret) {
+  if (!ready_) return;
+  std::wstring text = Widen(message.dump(-1, ' ', false, json::error_handler_t::replace));
+  size_t at = text.find(L"\"secretHex\":\"\"");
+  if (at == text.npos) return;
+  SecureBytes full = SpliceHex(text, at + 13, secret);
+  web_->PostWebMessageAsJson(reinterpret_cast<const wchar_t*>(full.data()));
 }
 
 void UiView::SetSize(SIZE size) {

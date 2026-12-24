@@ -25,6 +25,7 @@ export async function showMainMenu(): Promise<void> {
     { separator: true },
     { id: 'bookmarks', label: 'Bookmarks', shortcut: 'Ctrl+Shift+O', icon: 'bookmark' },
     { id: 'history', label: 'History', shortcut: 'Ctrl+H', icon: 'history' },
+    { id: 'passwords', label: 'Passwords', icon: 'key' },
     { id: 'downloads', label: 'Downloads', shortcut: 'Ctrl+J', icon: 'download' },
     { separator: true },
     { id: 'zoom-in', label: 'Zoom in', shortcut: 'Ctrl++' },
@@ -38,6 +39,7 @@ export async function showMainMenu(): Promise<void> {
     { id: 'devtools', label: 'Developer tools', shortcut: 'F12' },
     { id: 'task-manager', label: 'Task manager', shortcut: 'Shift+Esc' },
     { separator: true },
+    ...(model.vault.unlocked ? [{ id: 'lock-passwords', label: 'Lock passwords', icon: 'lock' }] : []),
     { id: 'settings', label: 'Settings', icon: 'settings' },
     { id: 'quit', label: 'Exit' },
   ];

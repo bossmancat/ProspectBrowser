@@ -1,6 +1,6 @@
 // Every message that crosses between native code (window_messages.cpp) and our two documents.
 
-export type PageName = 'web' | 'newtab' | 'settings' | 'history' | 'bookmarks' | 'error' | 'certificate' | 'crash';
+export type PageName = 'web' | 'newtab' | 'settings' | 'history' | 'bookmarks' | 'passwords' | 'error' | 'certificate' | 'crash';
 export type Security = 'secure' | 'insecure' | 'local' | 'file' | 'certificate' | 'internal';
 
 export interface Certificate {
@@ -29,6 +29,7 @@ export interface Tab {
   blocked: number;
   blockedPopups: number;
   shield: boolean;
+  login: 'none' | 'form' | 'frame'; // frame: only in a frame of another site, which is never filled
   zoom: number;
   error?: { status: number; host: string };
   certificate?: Certificate;
@@ -65,8 +66,9 @@ export interface Settings {
   updateFilters: boolean;
   suspendMinutes: number;
   smartscreen: boolean;
-  savePasswords: boolean;
-  autofill: boolean;
+  offerPasswords: boolean;
+  vaultLockMinutes: number;
+  breachCheck: boolean;
   camera: Policy;
   microphone: Policy;
   location: Policy;
@@ -131,6 +133,39 @@ export interface SiteInfo {
   } | null;
 }
 
+// What the manager may know about a login without asking for a secret.
+export interface Login {
+  id: string;
+  title: string;
+  url: string;
+  origin: string;
+  username: string;
+  siblings: boolean;
+  weak: boolean;
+  reused: boolean;
+  notes: boolean;
+  created: number;
+  modified: number;
+  used: number;
+}
+export interface VaultState {
+  exists: boolean;
+  unlocked: boolean;
+  damaged: number;
+}
+// One secret, in hexadecimal, so that native code can cut it out of a message without parsing it.
+export interface Secret {
+  secretHex: string;
+}
+export interface GeneratorOptions {
+  words: number; // 0: characters instead of words
+  length: number;
+  lower: boolean;
+  upper: boolean;
+  digits: boolean;
+  symbols: boolean;
+}
+
 // ---- Requests: method -> [parameters, result]
 
 export interface Requests {
@@ -160,6 +195,26 @@ export interface Requests {
   updateFilters: [Record<string, never>, { ok: boolean; filters: FilterInfo }];
   chooseFolder: [Record<string, never>, string | null];
   siteInfo: [Record<string, never>, SiteInfo | null];
+  vaultState: [Record<string, never>, VaultState];
+  vaultUnlock: [Record<string, never>, boolean]; // native dialog; creates the vault the first time
+  vaultLock: [Record<string, never>, boolean];
+  vaultList: [Record<string, never>, Login[]];
+  vaultSave: [
+    {
+      id?: string; title: string; url: string; username: string; siblings: boolean;
+      hasPassword: boolean; passwordHex?: string; hasNotes: boolean; notesHex?: string;
+    },
+    string,
+  ];
+  vaultDelete: [{ id: string }, boolean];
+  vaultReveal: [{ id: string; notes: boolean }, Secret];
+  vaultShown: [Record<string, never>, boolean]; // keeps the window out of screenshots
+  vaultHide: [Record<string, never>, boolean];
+  vaultCopy: [{ id: string; username: boolean }, boolean];
+  vaultCopyText: [{ passwordHex: string }, boolean];
+  vaultGenerate: [GeneratorOptions, Secret];
+  vaultChangeMaster: [Record<string, never>, boolean];
+  vaultRotate: [Record<string, never>, boolean];
 }
 
 // ---- Overlay contents
@@ -210,6 +265,7 @@ export type Incoming =
   | { type: 'icon'; key: string; url: string }
   | { type: 'settings'; settings: Settings }
   | { type: 'bookmarks'; items: Bookmark[] }
+  | ({ type: 'vault' } & VaultState)
   | { type: 'downloads'; items: Download[]; summary: DownloadSummary }
   | { type: 'downloadStarted'; private: boolean }
   | { type: 'response'; id: number; result?: unknown; error?: string }

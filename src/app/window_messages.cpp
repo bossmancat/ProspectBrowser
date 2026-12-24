@@ -155,6 +155,7 @@ void BrowserWindow::HandleRequest(const json& m, UiView& from) {
   std::string method = m.at("method");
   json params = m.value("params", json::object());
   std::weak_ptr<UiView> view = from.weak_from_this();
+  if (method.starts_with("vault")) return app().passwords().Handle(this, from, id, method, params);
   auto reply = [view, id](json result) {
     if (auto v = view.lock()) v->Post({{"type", "response"}, {"id", id}, {"result", std::move(result)}});
   };

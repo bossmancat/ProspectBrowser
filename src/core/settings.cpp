@@ -51,8 +51,9 @@ json Settings::ToJson() const {
           {"updateFilters", update_filters},
           {"suspendMinutes", suspend_minutes},
           {"smartscreen", smartscreen},
-          {"savePasswords", save_passwords},
-          {"autofill", autofill},
+          {"offerPasswords", offer_passwords},
+          {"vaultLockMinutes", vault_lock_minutes},
+          {"breachCheck", breach_check},
           {"camera", camera},
           {"microphone", microphone},
           {"location", location},
@@ -90,11 +91,15 @@ void Settings::Merge(const json& j) {
   flag("blocking", blocking);
   flag("updateFilters", update_filters);
   flag("smartscreen", smartscreen);
-  flag("savePasswords", save_passwords);
-  flag("autofill", autofill);
+  flag("offerPasswords", offer_passwords);
+  flag("breachCheck", breach_check);
   if (auto it = j.find("suspendMinutes"); it != j.end() && it->is_number_integer()) {
     int64_t v = it->get<int64_t>();
     if (v >= 0 && v <= 1440) suspend_minutes = (int)v;
+  }
+  if (auto it = j.find("vaultLockMinutes"); it != j.end() && it->is_number_integer()) {
+    int64_t v = it->get<int64_t>();
+    if (v >= 1 && v <= 240) vault_lock_minutes = (int)v;
   }
   if (auto it = j.find("pinnedSites"); it != j.end() && it->is_array()) {
     pinned_sites.clear();

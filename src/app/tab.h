@@ -3,6 +3,7 @@
 #include <vector>
 
 #include "app/common.h"
+#include "app/page_agent.h"
 #include "core/session.h"
 
 namespace prospect {
@@ -10,7 +11,7 @@ namespace prospect {
 class BrowserWindow;
 
 // Internal pages are drawn by the UI view behind the page area; the tab's web view is hidden then.
-enum class Page { Web, NewTab, Settings, History, Bookmarks, Error, Certificate, Crash };
+enum class Page { Web, NewTab, Settings, History, Bookmarks, Passwords, Error, Certificate, Crash };
 
 struct CertificateProblem {
   std::string host, subject, issuer;
@@ -36,6 +37,9 @@ class Tab : public std::enable_shared_from_this<Tab> {
   const std::vector<std::string>& blocked_popups() const { return blocked_popups_; }
   const std::vector<std::pair<std::string, int>>& blocked_hosts() const { return blocked_hosts_; }
   std::string SecurityState() const;
+  // The origin that logins may be used on right now, from the browser process, or "".
+  std::string LoginPageOrigin() const;
+  PageAgent* agent() const { return agent_.get(); }
   json ToJson() const;
   SessionTab ToSession() const;
 
@@ -73,6 +77,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   void Create();
   void Attach();
   void AttachFilter();
+  void AttachAgent(std::function<void()> ready);
   void OnContentLoading(bool error_page);
   void OnNavigationCompleted(bool success, int status, int http_status);
   void OnResourceRequested(ICoreWebView2WebResourceRequestedEventArgs* args);
@@ -118,6 +123,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   ComPtr<ICoreWebView2Deferral> popup_deferral_;
   ComPtr<ICoreWebView2Controller> controller_;
   ComPtr<ICoreWebView2> web_;
+  std::shared_ptr<PageAgent> agent_;
 };
 
 const char* PageName(Page page);

@@ -9,15 +9,14 @@
 #include <string>
 
 #include "setup/install.h"
+#include "setup/native_theme.h"
 
 using namespace prospect;
+using namespace prospect::theme;
 
 namespace {
 
 enum { kPrimary = 100, kCheck = 101 };
-constexpr COLORREF kBack = RGB(0x14, 0x10, 0x18), kRaised = RGB(0x29, 0x20, 0x30), kLine = RGB(0x3B, 0x2F, 0x44),
-                   kText = RGB(0xF6, 0xED, 0xF3), kMuted = RGB(0xB3, 0xA3, 0xB1), kPink = RGB(0xFF, 0x9D, 0xC0);
-
 std::string_view program;
 std::filesystem::path folder;
 std::wstring status = L"Installs for your account only. No administrator rights needed.";
@@ -28,23 +27,8 @@ UINT dpi = 96;
 
 int Px(int v) { return MulDiv(v, dpi, 96); }
 
-HFONT MakeFont(int size, int weight, const wchar_t* face) {
-  return CreateFontW(-Px(size), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
-}
-
-void Fill(HDC dc, const RECT& r, COLORREF fill, COLORREF line, int radius) {
-  HBRUSH brush = CreateSolidBrush(fill);
-  HPEN pen = CreatePen(PS_SOLID, 1, line);
-  auto old_brush = SelectObject(dc, brush);
-  auto old_pen = SelectObject(dc, pen);
-  RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
-  SelectObject(dc, old_brush);
-  SelectObject(dc, old_pen);
-  DeleteObject(brush);
-  DeleteObject(pen);
-}
-
 void DrawControl(const DRAWITEMSTRUCT& item) {
+  if (item.CtlID == kPrimary) return DrawButton(item, text_font, dpi, true);
   wchar_t text[100];
   GetWindowTextW(item.hwndItem, text, 100);
   HBRUSH back = CreateSolidBrush(kBack);
@@ -54,16 +38,6 @@ void DrawControl(const DRAWITEMSTRUCT& item) {
   SelectObject(item.hDC, text_font);
   bool focus = (item.itemState & ODS_FOCUS) != 0;
   RECT r = item.rcItem;
-  if (item.CtlID == kPrimary) {
-    Fill(item.hDC, r, kPink, focus ? kText : kPink, Px(12));
-    if (focus) {
-      InflateRect(&r, -Px(2), -Px(2));
-      Fill(item.hDC, r, kPink, kBack, Px(10));
-    }
-    SetTextColor(item.hDC, kBack);
-    DrawTextW(item.hDC, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    return;
-  }
   RECT box{r.left, r.top + (r.bottom - r.top - Px(18)) / 2, r.left + Px(18), 0};
   box.bottom = box.top + Px(18);
   Fill(item.hDC, box, desktop ? kPink : kRaised, focus ? kText : desktop ? kPink : kLine, Px(6));
@@ -168,8 +142,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR command_line, int) {
   if (silent) return Install(program, folder, false).empty() ? 0 : 1;
 
   dpi = GetDpiForSystem();
-  text_font = MakeFont(13, FW_NORMAL, L"Segoe UI Variable Text");
-  title_font = MakeFont(28, FW_SEMIBOLD, L"Segoe UI Variable Display");
+  text_font = MakeFont(dpi, 13, FW_NORMAL, L"Segoe UI Variable Text");
+  title_font = MakeFont(dpi, 28, FW_SEMIBOLD, L"Segoe UI Variable Display");
   WNDCLASSW wc{};
   wc.lpfnWndProc = Proc;
   wc.hInstance = instance;

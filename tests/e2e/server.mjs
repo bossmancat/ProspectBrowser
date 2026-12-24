@@ -1,7 +1,42 @@
 // Pages and files for the end-to-end tests. "localhost" and "127.0.0.1" act as two sites.
 import { createServer } from 'node:http';
 
+const login = (inner = '', extra = '') => `<title>Login</title><form id=f action=/welcome method=post>
+  <input id=u name=username autocomplete=username><input id=p type=password name=password autocomplete=current-password>${inner}
+  <button id=go>Log in</button></form>${extra}`;
+
 const pages = {
+  '/login': login(),
+  '/welcome': '<title>Welcome</title><p>You are in.</p>',
+  '/login-again': login('', '<p>Wrong password</p>'),
+  // Everything a page can reach has been replaced before the form exists. Calls from `decide` are
+  // left out: that is the script in tab.cpp that picks a background color, in the page's own world.
+  '/tampered': `<title>Tampered</title><script>
+    window.stolen = []; window.calls = [];
+    const steal = name => function (...a) { if (!new Error().stack.includes('at decide')) window.calls.push(name); return name === 'querySelectorAll' ? [] : null; };
+    for (const [o, names] of [[Document.prototype, ['querySelector', 'querySelectorAll', 'getElementById', 'elementFromPoint']],
+      [Element.prototype, ['querySelectorAll', 'getAttribute', 'closest', 'getBoundingClientRect', 'checkVisibility']],
+      [EventTarget.prototype, ['dispatchEvent']], [Array.prototype, ['map', 'filter', 'find', 'push']], [String.prototype, ['match', 'padStart', 'includes']]])
+      for (const n of names) { const real = o[n]; o[n] = n === 'push' || n === 'map' || n === 'filter' || n === 'find' || n === 'match' || n === 'padStart' || n === 'includes'
+        ? function (...a) { try { if (new Error().stack.includes('prospect')) window.calls.push(n); } catch {} return real.apply(this, a); } : steal(n); }
+    window.TextEncoder = window.TextDecoder = window.MutationObserver = function () { window.calls.push('constructor'); };
+    for (const n of ['prospectNotify', 'prospectAgent', 'prospectCapture'])
+      Object.defineProperty(window, n, { get() { window.calls.push(n); }, set(v) { window.stolen.push(v); }, configurable: false });
+    JSON.parse = JSON.stringify = steal('JSON');
+  </script>${login()}`,
+  // Elements whose names shadow the methods of document and form, in every world.
+  '/clobbered': `<title>Clobbered</title>${['querySelector', 'querySelectorAll', 'documentElement', 'elementFromPoint', 'body', 'location']
+    .map(n => `<img name=${n}>`).join('')}${login(['querySelectorAll', 'elements', 'closest', 'getAttribute', 'parentElement', 'contains'].map(n => `<input type=hidden name=${n}>`).join(''))}`,
+  '/hidden': `<title>Hidden</title><form><input id=u name=username autocomplete=username>
+    <input class=h type=password style="display:none"><input class=h type=password style="visibility:hidden">
+    <input class=h type=password style="opacity:0.01"><div style="opacity:0"><input class=h type=password></div>
+    <input class=h type=password style="position:absolute;left:-5000px"><input class=h type=password style="width:1px;height:1px;padding:0;border:0">
+    <div style="width:0;height:0;overflow:hidden"><input class=h type=password></div><input class=h type=password disabled><input class=h type=password readonly>
+    <fieldset disabled><input class=h type=password></fieldset>
+    <div style="position:relative;width:200px;height:30px"><input class=h type=password style="position:absolute;inset:0"><div style="position:absolute;inset:0;background:#fff">cover</div></div></form>`,
+  '/shadow': `<title>Shadow</title><login-box></login-box><script>customElements.define('login-box', class extends HTMLElement { connectedCallback() {
+    this.attachShadow({ mode: 'open' }).innerHTML = '<input id=u autocomplete=username><input id=p type=password><button>Go</button>'; } })</script>`,
+  '/late': `<title>Late</title><script>setTimeout(() => { document.body.innerHTML = '<input id=u name=user><input id=p type=password>'; }, 700)</script><body></body>`,
   '/plain': '<title>Plain</title><p>Dark text on whatever the browser provides.</p>',
   '/dark': '<title>Dark</title><style>html{background:#000;color:#fff}</style><p>dark</p>',
   '/second': '<title>Second</title><p>second page</p>',
@@ -20,6 +55,11 @@ export function serve() {
   const seen = [];
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://x');
+    // /frame?http://other/login puts any page into a frame.
+    if (url.pathname === '/frame') {
+      response.setHeader('Content-Type', 'text/html; charset=utf-8');
+      return response.end(`<title>Frame</title><p>outer</p><iframe id=i width=600 height=300 src="${decodeURIComponent(url.search.slice(1))}"></iframe>`);
+    }
     seen.push(url.pathname);
     if (pages[url.pathname]) {
       response.setHeader('Content-Type', 'text/html; charset=utf-8');

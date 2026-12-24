@@ -11,7 +11,7 @@ const elements = new Map<number, HTMLElement>();
 byId('new-tab-slot').append(iconButton('add', 'New tab (Ctrl+T)', () => send({ type: 'command', name: 'new-tab' })));
 
 const pageIcons: Partial<Record<PageName, IconName>> = {
-  newtab: 'add', settings: 'settings', history: 'history', bookmarks: 'bookmark', crash: 'warning', error: 'warning', certificate: 'warning',
+  newtab: 'add', settings: 'settings', history: 'history', bookmarks: 'bookmark', passwords: 'key', crash: 'warning', error: 'warning', certificate: 'warning',
 };
 
 function tabIcon(tab: Tab): HTMLElement {

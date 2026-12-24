@@ -475,7 +475,7 @@ Tab* BrowserWindow::AddTab(int index, bool activate, int opener) {
 }
 
 Tab* BrowserWindow::OpenUrl(const std::string& url, bool activate, int opener) {
-  for (Page page : {Page::NewTab, Page::Settings, Page::History, Page::Bookmarks}) {
+  for (Page page : {Page::NewTab, Page::Settings, Page::History, Page::Bookmarks, Page::Passwords}) {
     if (!url.starts_with(std::string("prospect://") + PageName(page))) continue;
     if (page == Page::NewTab) return AddTab(-1, activate, opener);
     OpenInternal(page);
@@ -722,6 +722,7 @@ void BrowserWindow::SendState() {
 void BrowserWindow::SendEverything(UiView& to) {
   to.Post({{"type", "settings"}, {"settings", app().settings().ToJson()}});
   to.Post({{"type", "bookmarks"}, {"items", BookmarkList()}});
+  to.Post(app().passwords().State());
   to.Post({{"type", "downloads"}, {"items", app().downloads().List(private_)}, {"summary", app().downloads().Summary(private_)}});
   if (&to == ui_.get()) {
     sent_icons_.clear();
@@ -835,6 +836,10 @@ void BrowserWindow::AskPermission(Tab* tab, const std::string& origin, const std
               else app().storage().SetPermission(origin, kind, allowed);
               done(allowed);
             });
+}
+
+void BrowserWindow::HideFromCapture(bool hide) {
+  SetWindowDisplayAffinity(hwnd_, hide ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
 }
 
 void BrowserWindow::ShowUnresponsive(Tab* tab) {
@@ -965,6 +970,8 @@ void BrowserWindow::Command(const std::string& name) {
   else if (name == "home") OpenUrl("prospect://newtab");
   else if (name == "history") OpenInternal(Page::History);
   else if (name == "bookmarks") OpenInternal(Page::Bookmarks);
+  else if (name == "passwords") OpenInternal(Page::Passwords);
+  else if (name == "lock-passwords") app().passwords().Lock();
   else if (name == "settings") OpenInternal(Page::Settings);
   else if (name == "quit") app().Quit(this, false);
   else if (name == "fullscreen") {

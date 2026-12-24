@@ -24,8 +24,9 @@ struct Settings {
   bool update_filters = true;
   int suspend_minutes = 15;  // 0: never
   bool smartscreen = false;
-  bool save_passwords = false;
-  bool autofill = false;
+  bool offer_passwords = true;  // to save logins in the vault
+  int vault_lock_minutes = 10;  // 1 to 240
+  bool breach_check = false;
   // What to do when a site without a saved choice asks: "ask" or "block".
   std::string camera = "ask", microphone = "ask", location = "ask", notifications = "ask";
   std::vector<PinnedSite> pinned_sites;

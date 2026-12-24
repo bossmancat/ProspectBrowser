@@ -364,7 +364,7 @@ TEST_CASE("settings: round trip, bad values, damaged file") {
   REQUIRE(s.Save(file));
   auto loaded = Settings::Load(file);
   CHECK(loaded.ToJson() == s.ToJson());
-  loaded.Merge({{"searchEngine", "nope"}, {"suspendMinutes", -5}, {"blocking", "yes"}, {"camera", "allow"}});
+  loaded.Merge({{"searchEngine", "nope"}, {"suspendMinutes", -5}, {"vaultLockMinutes", 0}, {"blocking", "yes"}, {"camera", "allow"}});
   CHECK(loaded.ToJson() == s.ToJson());
   loaded.Merge({{"searchEngine", "custom"}, {"customSearchUrl", "https://find.test/?q=%s"}});
   CHECK(loaded.Engine().name == "find.test");

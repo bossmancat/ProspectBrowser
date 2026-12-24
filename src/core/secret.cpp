@@ -5,6 +5,7 @@
 #include <sodium.h>
 #include <werapi.h>
 
+#include <algorithm>
 #include <new>
 #include <stdexcept>
 #include <utility>
@@ -112,6 +113,28 @@ void Wipe(std::string& text) {
 }
 void Wipe(wchar_t* text) {
   if (text) sodium_memzero(text, wcslen(text) * sizeof(wchar_t));
+}
+SecureBytes CutSecret(wchar_t* json, std::wstring_view key) {
+  wchar_t* begin = wcsstr(json, std::wstring(key).c_str());
+  if (!begin) return {};
+  begin += key.size();
+  wchar_t* end = begin;
+  while ((*end >= L'0' && *end <= L'9') || (*end >= L'a' && *end <= L'f')) end++;
+  SecureBytes out = SecureBytes::FromHex({begin, (size_t)(end - begin)});
+  for (volatile wchar_t* p = begin; p < end; p = p + 1) *p = L'0';
+  return out;
+}
+SecureBytes SpliceHex(std::wstring_view text, size_t at, const SecureBytes& secret) {
+  static constexpr wchar_t kDigits[] = L"0123456789abcdef";
+  SecureBytes out((text.size() + 2 * secret.size() + 1) * sizeof(wchar_t));
+  auto* p = reinterpret_cast<wchar_t*>(out.data());
+  p = std::copy_n(text.data(), at, p);
+  for (size_t i = 0; i < secret.size(); i++) {
+    *p++ = kDigits[secret.data()[i] >> 4];
+    *p++ = kDigits[secret.data()[i] & 15];
+  }
+  std::copy(text.begin() + at, text.end(), p);
+  return out;
 }
 std::string ToHex(std::span<const unsigned char> bytes) {
   std::string out(bytes.size() * 2 + 1, '\0');

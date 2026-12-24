@@ -6,7 +6,7 @@ import { openFindBar, closeFindBar } from './findbar.js';
 import { icon } from './icons.js';
 import { rectOf, showMainMenu } from './menus.js';
 import { renderPage } from './pages.js';
-import type { Bookmark, Download, DownloadSummary, PixelRect, Settings, WindowState } from './protocol.js';
+import type { Bookmark, Download, DownloadSummary, PixelRect, Settings, VaultState, WindowState } from './protocol.js';
 import { renderTabs } from './tabs.js';
 
 // What native code last told us. Everything on screen is derived from this.
@@ -16,6 +16,8 @@ export const model = {
   bookmarks: [] as Bookmark[],
   downloads: [] as Download[],
   summary: { active: 0, progress: -1 } as DownloadSummary,
+  vault: { exists: false, unlocked: false, damaged: 0 } as VaultState,
+  vaultVersion: 0, // grows with every change, so that the manager knows when to ask again
   icons: new Map<string, string>(),
 };
 
@@ -92,6 +94,11 @@ on('bookmarks', message => {
 on('downloads', message => {
   model.downloads = message.items;
   model.summary = message.summary;
+  render();
+});
+on('vault', message => {
+  model.vault = message;
+  model.vaultVersion++;
   render();
 });
 on('downloadStarted', message => {

@@ -5,6 +5,7 @@
 #include <thread>
 
 #include "app/downloads.h"
+#include "app/passwords.h"
 #include "app/window.h"
 #include "core/filter.h"
 #include "core/settings.h"
@@ -28,6 +29,7 @@ class App {
   Storage& storage() { return *storage_; }
   Settings& settings() { return settings_; }
   Downloads& downloads() { return downloads_; }
+  Passwords& passwords() { return passwords_; }
   const PublicSuffixes& suffixes() const { return *suffixes_; }
   const FilterEngine* filters() const { return filters_.get(); }  // null while loading
   void WhenFiltersReady(std::function<void()> f);
@@ -78,6 +80,7 @@ class App {
   std::unique_ptr<Storage> storage_;
   Settings settings_;
   Downloads downloads_;
+  Passwords passwords_;
   std::shared_ptr<const PublicSuffixes> suffixes_;
   std::shared_ptr<const FilterEngine> filters_;
   std::vector<std::function<void()>> filter_waiters_;

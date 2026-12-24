@@ -66,6 +66,11 @@ void InitCrypto();  // once, before anything else here
 void RandomBytes(void* out, size_t size);
 void Wipe(std::string& text);
 void Wipe(wchar_t* text);  // up to the terminator
+// Finds `key` in `json`, decodes the hexadecimal digits that follow it and overwrites them with
+// zeros in place. Hex needs no escaping, so nothing but this function has to look at the value.
+SecureBytes CutSecret(wchar_t* json, std::wstring_view key);
+// `text` with `secret` in hexadecimal inserted at `at`, and a terminator.
+SecureBytes SpliceHex(std::wstring_view text, size_t at, const SecureBytes& secret);
 std::string ToHex(std::span<const unsigned char> bytes);  // for identifiers, not for secrets
 
 }  // namespace prospect

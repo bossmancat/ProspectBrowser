@@ -48,6 +48,7 @@ class BrowserWindow {
   void ShowPageMenu(Tab* tab, ICoreWebView2ContextMenuRequestedEventArgs* args);
   void ShowUnresponsive(Tab* tab);
   void DropPrompts(int tab_id);
+  void HideFromCapture(bool hide);  // while a password is on the screen
 
   // Broadcasts from the app
   void Invalidate();  // tab state is sent once per message loop turn

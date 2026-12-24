@@ -102,7 +102,9 @@ int App::Run(int show) {
                               wc.hInstance, nullptr);
 
   try {
+    InitCrypto();
     OpenProfile();
+    passwords_.Start(data_, messages_);
   } catch (const std::exception& e) {
     MessageBoxW(nullptr, (L"The profile folder cannot be used:\n" + data_.wstring() + L"\n\n" + Widen(e.what())).c_str(),
                 L"Prospect", MB_ICONERROR);
@@ -127,6 +129,7 @@ int App::Run(int show) {
     TranslateMessage(&msg);
     DispatchMessageW(&msg);
   }
+  passwords_.Lock();
   Guard([&] { storage_->SetMeta("clean", "1"); });
   storage_.reset();
   env_ = nullptr;
@@ -288,8 +291,16 @@ LRESULT CALLBACK App::MessageProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM
       app.Post([args] { Get().OpenArguments(args, false); });
       return TRUE;
     }
+    case WM_WTSSESSION_CHANGE:
+      if (wparam == WTS_SESSION_LOCK || wparam == WTS_CONSOLE_DISCONNECT || wparam == WTS_REMOTE_DISCONNECT)
+        app.passwords_.Lock();
+      return 0;
+    case WM_POWERBROADCAST:
+      if (wparam == PBT_APMSUSPEND) app.passwords_.Lock();
+      return TRUE;
     case WM_ENDSESSION:
       if (wparam) {
+        app.passwords_.Lock();
         app.SaveSession();
         Guard([&] {
           app.downloads_.Shutdown();

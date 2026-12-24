@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Browser, sleep, until } from './browser.mjs';
 import { serve } from './server.mjs';
+import { hostileTests, vaultTests } from './vault.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const exe = resolve(process.argv[2] ?? join(root, 'build/release/ProspectBrowser.exe'));
@@ -377,6 +378,9 @@ test('30 tabs stay responsive', async b => {
   console.log(`      switch: median ${times[15].toFixed(0)} ms, worst ${times.at(-1).toFixed(0)} ms`);
   assert.ok(times.at(-1) < 500);
 });
+
+hostileTests(test, { A, B });
+vaultTests(test, { A, B, server });
 
 let failed = 0;
 const [, part, parts] = /^(\d+)\/(\d+)$/.exec(filter) ?? [];
