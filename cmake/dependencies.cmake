@@ -15,7 +15,12 @@ FetchContent_Declare(doctest_header
   URL https://raw.githubusercontent.com/doctest/doctest/v2.5.3/doctest/doctest.h
   URL_HASH SHA256=cfd518a3ef90f67e1f3ba514df23fb3627437de1a2feeba78cf5062a40021421
   DOWNLOAD_NO_EXTRACT TRUE)
-FetchContent_MakeAvailable(webview2 sqlite json doctest_header)
+# 1.0.22 on purpose: 1.0.23 was three days old when this was added. The archive's minisign
+# signature was checked against the key published on doc.libsodium.org before pinning the hash.
+FetchContent_Declare(libsodium
+  URL https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz
+  URL_HASH SHA256=adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349)
+FetchContent_MakeAvailable(webview2 sqlite json doctest_header libsodium)
 
 add_library(webview2_sdk INTERFACE)
 target_include_directories(webview2_sdk SYSTEM INTERFACE ${webview2_SOURCE_DIR}/build/native/include)
@@ -26,6 +31,17 @@ target_include_directories(sqlite SYSTEM PUBLIC ${sqlite_SOURCE_DIR})
 target_compile_definitions(sqlite PRIVATE SQLITE_DQS=0 SQLITE_OMIT_DEPRECATED SQLITE_OMIT_LOAD_EXTENSION
                            SQLITE_DEFAULT_MEMSTATUS=0 SQLITE_LIKE_DOESNT_MATCH_BLOBS)
 target_compile_options(sqlite PRIVATE /W0)
+
+# Built from source with the settings of libsodium's own Visual Studio project.
+file(GLOB_RECURSE sodium_sources ${libsodium_SOURCE_DIR}/src/libsodium/*.c)
+file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/sodium/sodium)
+file(COPY_FILE ${libsodium_SOURCE_DIR}/builds/msvc/version.h ${CMAKE_BINARY_DIR}/sodium/sodium/version.h ONLY_IF_DIFFERENT)
+add_library(sodium STATIC ${sodium_sources})
+target_include_directories(sodium SYSTEM PUBLIC ${CMAKE_BINARY_DIR}/sodium ${libsodium_SOURCE_DIR}/src/libsodium/include
+                           ${libsodium_SOURCE_DIR}/src/libsodium/include/sodium)
+target_include_directories(sodium PRIVATE ${CMAKE_BINARY_DIR}/sodium/sodium ${libsodium_SOURCE_DIR}/src/libsodium/include/sodium)
+target_compile_definitions(sodium PUBLIC SODIUM_STATIC PRIVATE inline=__inline NATIVE_LITTLE_ENDIAN _CRT_SECURE_NO_WARNINGS)
+target_compile_options(sodium PRIVATE /W0)
 
 # Both headers are included as <name/header>.
 file(MAKE_DIRECTORY ${CMAKE_BINARY_DIR}/include/nlohmann)

@@ -1,4 +1,4 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest.h>
 #include <windows.h>
 
@@ -8,12 +8,19 @@
 
 #include "core/address.h"
 #include "core/filter.h"
+#include "core/secret.h"
 #include "core/session.h"
 #include "core/settings.h"
 #include "core/storage.h"
 #include "core/text.h"
 
 using namespace prospect;
+
+int main(int argc, char** argv) {
+  InitCrypto();
+  return doctest::Context(argc, argv).run();
+}
+
 namespace fs = std::filesystem;
 
 static std::string ReadList(const char* name) {
