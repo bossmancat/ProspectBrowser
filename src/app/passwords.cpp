@@ -55,9 +55,11 @@ void Passwords::Lock() {
 void Passwords::Tick() {
   if (unlocked()) {
     DWORD process = 0;
-    GetWindowThreadProcessId(GetForegroundWindow(), &process);
+    HWND front = GetForegroundWindow();
+    GetWindowThreadProcessId(front, &process);
     LASTINPUTINFO input{sizeof input};
-    if (process == GetCurrentProcessId() && GetLastInputInfo(&input))
+    // A minimised window can stay "in front" when nothing else takes over.
+    if (process == GetCurrentProcessId() && !IsIconic(front) && GetLastInputInfo(&input))
       last_activity_ = (std::max)(last_activity_, NowMs() - (int64_t)(GetTickCount() - input.dwTime));
     if (NowMs() - last_activity_ >= app().settings().vault_lock_minutes * 60000ll) Lock();
   }
