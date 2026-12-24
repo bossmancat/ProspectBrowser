@@ -52,6 +52,7 @@ class BrowserWindow {
   void ChooseLogin(const json& data, std::function<void(const json&)> done);
   // Stays while the page navigates, because logging in usually does. Gone after a minute.
   void AskSaveLogin(Tab* tab, const json& data, std::function<void(const json&)> done);
+  void AskDefaultBrowser();
   void HideFromCapture(bool hide);  // while a password is on the screen
 
   // Broadcasts from the app

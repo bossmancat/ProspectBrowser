@@ -55,6 +55,24 @@ void DrawControl(const DRAWITEMSTRUCT& item) {
   DrawTextW(item.hDC, text, -1, &r, DT_VCENTER | DT_SINGLELINE);
 }
 
+void AskDefault(HWND window) {
+  if (IsDefaultBrowser()) return;
+  TASKDIALOGCONFIG dialog{sizeof dialog};
+  TASKDIALOG_BUTTON buttons[] = {{IDYES, L"Make it my main browser"}, {IDNO, L"Not now"}};
+  dialog.hwndParent = window;
+  dialog.hInstance = GetModuleHandleW(nullptr);
+  dialog.pszMainIcon = MAKEINTRESOURCEW(1);
+  dialog.pszWindowTitle = L"Prospect Browser";
+  dialog.pszMainInstruction = L"Make Prospect your main browser?";
+  dialog.pszContent = L"Windows opens its settings, where you confirm it with \u201CSet default\u201D.";
+  dialog.pButtons = buttons;
+  dialog.cButtons = 2;
+  dialog.nDefaultButton = IDYES;
+  dialog.dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_POSITION_RELATIVE_TO_WINDOW;
+  int chosen = 0;
+  if (SUCCEEDED(TaskDialogIndirect(&dialog, &chosen, nullptr, nullptr)) && chosen == IDYES) ChooseDefaultBrowser(window);
+}
+
 void Paint(HWND window) {
   PAINTSTRUCT paint;
   HDC dc = BeginPaint(window, &paint);
@@ -89,7 +107,7 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
         InvalidateRect(check, nullptr, FALSE);
       } else if (LOWORD(wparam) == kPrimary || LOWORD(wparam) == IDOK) {
         if (installed) {
-          ShellExecuteW(window, L"open", (folder / L"ProspectBrowser.exe").c_str(), nullptr, folder.c_str(), SW_SHOWNORMAL);
+          ShellExecuteW(window, L"open", (folder / L"ProspectBrowser.exe").c_str(), L"--just-asked", folder.c_str(), SW_SHOWNORMAL);
           DestroyWindow(window);
           return 0;
         }
@@ -102,6 +120,7 @@ LRESULT CALLBACK Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
           SetFocus(primary);
         }
         InvalidateRect(window, nullptr, TRUE);
+        if (installed) AskDefault(window);
       } else if (LOWORD(wparam) == IDCANCEL) {
         DestroyWindow(window);
       }

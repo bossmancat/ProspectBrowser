@@ -71,39 +71,8 @@ static bool MakeShortcut(const fs::path& link, const fs::path& exe) {
   return SUCCEEDED(shell.As(&file)) && SUCCEEDED(file->Save(link.c_str(), TRUE));
 }
 
-std::wstring Install(std::string_view program, const fs::path& folder, bool desktop_shortcut) {
-  std::error_code ec;
-  fs::create_directories(folder, ec);
-  fs::path exe = folder / kExe, fresh = folder / L"ProspectBrowser.new", old = folder / L"ProspectBrowser.old";
-  {
-    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
-    out.write(program.data(), (std::streamsize)program.size());
-    out.flush();
-    if (!out) return L"Could not write to " + folder.wstring();
-  }
-  // A running program can be renamed but not replaced; the old copy goes with the next update.
-  fs::remove(old, ec);
-  if (fs::exists(exe, ec) && !MoveFileExW(exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))
-    return L"The installed version could not be replaced. Close Prospect and try again.";
-  if (!MoveFileExW(fresh.c_str(), exe.c_str(), 0)) {
-    MoveFileExW(old.c_str(), exe.c_str(), 0);
-    return L"Could not write to " + folder.wstring();
-  }
-  fs::remove(old, ec);
-
+static void RegisterBrowser(const fs::path& exe) {
   std::wstring path = exe.wstring(), quoted = L"\"" + path + L"\"", icon = path + L",0";
-  SetText(kUninstallKey, L"DisplayName", kName);
-  SetText(kUninstallKey, L"DisplayVersion", Widen(PROSPECT_VERSION));
-  SetText(kUninstallKey, L"Publisher", L"Prospect");
-  SetText(kUninstallKey, L"DisplayIcon", icon);
-  SetText(kUninstallKey, L"InstallLocation", folder.wstring());
-  SetText(kUninstallKey, L"UninstallString", quoted + L" --uninstall");
-  SetText(kUninstallKey, L"QuietUninstallString", quoted + L" --uninstall --quiet");
-  SetNumber(kUninstallKey, L"EstimatedSize", (DWORD)(program.size() / 1024));
-  SetNumber(kUninstallKey, L"NoModify", 1);
-  SetNumber(kUninstallKey, L"NoRepair", 1);
-  SetText(kAppPath, nullptr, path);
-
   // What Windows needs to offer Prospect under Settings > Default apps.
   std::wstring progid = kProgId, client = kClient, caps = client + L"\\Capabilities";
   SetText(progid, nullptr, L"Web page");
@@ -124,7 +93,69 @@ std::wstring Install(std::string_view program, const fs::path& folder, bool desk
   SetText(L"Software\\RegisteredApplications", kId, caps);
   SetText(kAppIdKey, L"DisplayName", L"Prospect");
   SetText(kAppIdKey, L"IconUri", path);
+}
 
+bool IsDefaultBrowser() {
+  ComPtr<IApplicationAssociationRegistration> registration;
+  PWSTR current = nullptr;
+  if (FAILED(CoCreateInstance(CLSID_ApplicationAssociationRegistration, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&registration))) ||
+      FAILED(registration->QueryCurrentDefault(L"https", AT_URLPROTOCOL, AL_EFFECTIVE, &current)))
+    return false;
+  bool ours = current && wcscmp(current, L"ProspectBrowser.Document") == 0;
+  CoTaskMemFree(current);
+  return ours;
+}
+
+void ChooseDefaultBrowser(HWND owner) {
+  wchar_t icon[MAX_PATH * 4] = L"";
+  DWORD size = sizeof icon;
+  std::error_code ec;
+  bool known = RegGetValueW(HKEY_CURRENT_USER, (std::wstring(kClient) + L"\\DefaultIcon").c_str(), nullptr, RRF_RT_REG_SZ,
+                            nullptr, icon, &size) == ERROR_SUCCESS;
+  std::wstring program = icon;
+  if (!known || !fs::exists(program.substr(0, program.rfind(L',')), ec)) {
+    wchar_t self[MAX_PATH * 4];
+    GetModuleFileNameW(nullptr, self, ARRAYSIZE(self));
+    RegisterBrowser(self);
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+  }
+  ShellExecuteW(owner, L"open", L"ms-settings:defaultapps?registeredAppUser=ProspectBrowser", nullptr, nullptr, SW_SHOWNORMAL);
+}
+
+std::wstring Install(std::string_view program, const fs::path& folder, bool desktop_shortcut) {
+  std::error_code ec;
+  fs::create_directories(folder, ec);
+  fs::path exe = folder / kExe, fresh = folder / L"ProspectBrowser.new", old = folder / L"ProspectBrowser.old";
+  {
+    std::ofstream out(fresh, std::ios::binary | std::ios::trunc);
+    out.write(program.data(), (std::streamsize)program.size());
+    out.flush();
+    if (!out) return L"Could not write to " + folder.wstring();
+  }
+  // A running program can be renamed but not replaced; the old copy goes with the next update.
+  fs::remove(old, ec);
+  if (fs::exists(exe, ec) && !MoveFileExW(exe.c_str(), old.c_str(), MOVEFILE_REPLACE_EXISTING))
+    return L"The installed version could not be replaced. Close Prospect and try again.";
+  if (!MoveFileExW(fresh.c_str(), exe.c_str(), 0)) {
+    MoveFileExW(old.c_str(), exe.c_str(), 0);
+    return L"Could not write to " + folder.wstring();
+  }
+  fs::remove(old, ec);
+
+  std::wstring path = exe.wstring(), quoted = L"\"" + path + L"\"";
+  SetText(kUninstallKey, L"DisplayName", kName);
+  SetText(kUninstallKey, L"DisplayVersion", Widen(PROSPECT_VERSION));
+  SetText(kUninstallKey, L"Publisher", L"Prospect");
+  SetText(kUninstallKey, L"DisplayIcon", path + L",0");
+  SetText(kUninstallKey, L"InstallLocation", folder.wstring());
+  SetText(kUninstallKey, L"UninstallString", quoted + L" --uninstall");
+  SetText(kUninstallKey, L"QuietUninstallString", quoted + L" --uninstall --quiet");
+  SetNumber(kUninstallKey, L"EstimatedSize", (DWORD)(program.size() / 1024));
+  SetNumber(kUninstallKey, L"NoModify", 1);
+  SetNumber(kUninstallKey, L"NoRepair", 1);
+  SetText(kAppPath, nullptr, path);
+
+  RegisterBrowser(exe);
   if (!MakeShortcut(StartMenuLink(), exe)) return L"The Start menu entry could not be created.";
   if (desktop_shortcut) MakeShortcut(DesktopLink(), exe);
   SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);

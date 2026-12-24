@@ -1,6 +1,7 @@
 // The message protocol between native code and our two HTML documents. ui/src/protocol.ts
 // describes the same messages from the other side.
 #include "app/app.h"
+#include "setup/install.h"
 
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -291,7 +292,7 @@ json BrowserWindow::Request(const std::string& method, const json& p) {
     return true;
   }
   if (method == "defaultBrowser") {
-    ShellExecuteW(hwnd_, L"open", L"ms-settings:defaultapps?registeredAppUser=ProspectBrowser", nullptr, nullptr, SW_SHOWNORMAL);
+    ChooseDefaultBrowser(hwnd_);
     return true;
   }
   throw std::runtime_error("unknown method " + method);

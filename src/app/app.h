@@ -46,6 +46,7 @@ class App {
   void SessionChanged();  // saved soon
   void SaveSession();
   void EngineCrashed();
+  void PanelsReady();  // time for the question about the default browser
   void Broadcast(const json& message, bool include_private = true);
   void BookmarksChanged();
 
@@ -90,6 +91,7 @@ class App {
   std::map<UINT_PTR, std::function<void()>> timers_;
   UINT_PTR next_timer_ = 1;
   Session saved_session_;
+  bool ask_default_ = true;
   bool session_pending_ = false, quitting_ = false, engine_restarting_ = false;
   int engine_crashes_ = 0;
   std::unordered_map<std::string, std::string> icons_;  // key -> data URL

@@ -9,6 +9,7 @@
 
 #include "app/net.h"
 #include "app/resources.h"
+#include "setup/install.h"
 
 namespace prospect {
 
@@ -55,10 +56,15 @@ int App::Run(int show) {
   std::erase_if(args, [&](const std::wstring& a) {
     if (!a.starts_with(L"--data-dir=")) return false;
     data_ = fs::absolute(a.substr(11));
+    ask_default_ = false;  // links would open in the main profile, not in this one
     std::string path = Lower(Narrow(data_.wstring()));
     instance += Widen("-" + HashHex(path.data(), path.size()));
     return true;
   });
+  for (auto& a : args) {
+    if (a == L"--just-asked") ask_default_ = false;  // the installer did, a moment ago
+    if (a == L"--ask-default") ask_default_ = true;  // for tests, which have their own data folder
+  }
   for (auto& a : args) {  // relative file names must survive the hand-over to another process
     std::error_code ec;
     if (!a.starts_with(L"-") && a.find(L"://") == a.npos && fs::is_regular_file(a, ec)) a = fs::absolute(a).wstring();
@@ -250,6 +256,11 @@ void App::EngineCrashed() {
     engine_crashes_ = 0;
   }
   CreateEnvironment();
+}
+
+void App::PanelsReady() {
+  if (!std::exchange(ask_default_, false) || IsDefaultBrowser() || activation_order_.empty()) return;
+  activation_order_.back()->AskDefaultBrowser();
 }
 
 // ---- Message window

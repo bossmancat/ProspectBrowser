@@ -31,7 +31,7 @@ To finish sooner, run the parts `1/4` to `4/4` in four terminals and `"30 tabs"`
 
 ### Command line
 
-`ProspectBrowser.exe [--private] [--new-window] [--data-dir=<folder>] [address or file ...]`. A second start hands its arguments to the running browser. `--data-dir` gives a fully separate profile and instance.
+`ProspectBrowser.exe [--private] [--new-window] [--data-dir=<folder>] [address or file ...]`. A second start hands its arguments to the running browser. `--data-dir` gives a fully separate profile and instance. `--ask-default` asks about the default browser there too, which tests use.
 
 ## Architecture
 
@@ -76,6 +76,7 @@ Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db`
 
 ## Choices made where the brief was open
 
+- **The default browser** is asked about after installing and at every start, until Prospect is the one. Windows lets no program change it, so "yes" opens the right page of its settings. A copy that was never installed registers itself at that point.
 - **Addresses** without a scheme try https first and fall back to http once if nothing answers. A dotted name counts as an address only if its ending is on the Public Suffix List, or it has a port or a slash.
 - **Popups** opened by a click become tabs next to their opener and keep `window.opener`. Ctrl+click and middle click open in the background.
 - **Closing the last tab** closes the window. Closing the last window ends the browser and saves that window for next time.

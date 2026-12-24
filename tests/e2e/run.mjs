@@ -363,6 +363,25 @@ test('private windows leave nothing on disk', async b => {
   assert.deepEqual(traces, []);
 });
 
+// Says "not now" only: "yes" would register this build with Windows and open its settings.
+test('every start asks about the default browser', async b => {
+  assert.equal(await b.panel(), '');
+  for (let i = 0; i < 2; i++) {
+    await b.quit();
+    await b.start('--ask-default');
+    await until('it asks', async () => /your main browser\?/.test(await b.panel()));
+    assert.equal(await b.overlay.eval('document.activeElement === document.body'), true);
+    await b.go(`${A}/plain`);
+    assert.match(await b.panel(), /your main browser\?/);
+    await b.clickPanel('Not now');
+    await until('it goes away', async () => (await b.panel()) === '');
+  }
+  await b.quit();
+  await b.start('--ask-default', '--just-asked');
+  await sleep(1500);
+  assert.equal(await b.panel(), '');
+});
+
 test('30 tabs stay responsive', async b => {
   for (let i = 0; i < 30; i++) await b.send({ type: 'open', url: `${i % 2 ? A : B}/plain?${i}`, background: true });
   await until('all are loaded', async () => { const s = await b.state(); return s.tabs.length === 31 && s.tabs.slice(1).every(t => !t.loading && t.title === 'Plain'); }, 90000);

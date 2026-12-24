@@ -9,6 +9,7 @@
 
 #include "app/app.h"
 #include "app/resources.h"
+#include "setup/install.h"
 
 namespace prospect {
 
@@ -84,7 +85,10 @@ BrowserWindow::BrowserWindow(bool is_private, const SessionWindow* saved) : priv
 
   overlay_ = std::make_shared<UiView>(
       overlay_hwnd_, "overlay.html", kTransparent,
-      UiView::Events{[this](const json& m) { OnOverlayMessage(m); }, [this] { SendEverything(*overlay_); },
+      UiView::Events{[this](const json& m) { OnOverlayMessage(m); }, [this] {
+                       SendEverything(*overlay_);
+                       app().PanelsReady();
+                     },
                      [this](const KeyPress& k) { return OnKey(k, false); },
                      [this](COREWEBVIEW2_MOVE_FOCUS_REASON reason) { overlay_->Focus(reason); },
                      [this](bool gained) {
@@ -834,7 +838,8 @@ void BrowserWindow::RefreshPrompt() {
   const Prompt* show = nullptr;
   for (auto& p : prompts_) {
     if (p.tab != 0 && p.tab != active_) continue;
-    if (!show || (p.tab == 0 && show->tab != 0)) show = &p;
+    // The question about the default browser can wait for any other.
+    if (!show || show->kind == "default" || (p.tab == 0 && show->tab != 0 && p.kind != "default")) show = &p;
   }
   int id = show ? show->id : 0;
   if (id == shown_prompt_) return;
@@ -883,6 +888,17 @@ void BrowserWindow::AskSaveLogin(Tab* tab, const json& data, std::function<void(
     std::erase_if(prompts_, [&](Prompt& p) { return p.id == id; });
     RefreshPrompt();
   });
+}
+
+void BrowserWindow::AskDefaultBrowser() {
+  AddPrompt(0, "default",
+            {{"title", "Make Prospect your main browser?"},
+             {"text", "Links from other programs then open here. Windows opens its settings, where you confirm it with \u201CSet default\u201D."},
+             {"accept", "Make it my main browser"},
+             {"cancel", "Not now"}},
+            [this](const json& value) {
+              if (value == true) ChooseDefaultBrowser(hwnd_);
+            });
 }
 
 void BrowserWindow::HideFromCapture(bool hide) {

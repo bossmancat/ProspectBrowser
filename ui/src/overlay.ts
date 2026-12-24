@@ -137,7 +137,8 @@ on('prompt', ({ id, kind, data }) => {
     };
     const surface = kind === 'permission' ? permissionPanel(data as PermissionPrompt, done)
       : kind === 'login' ? saveLoginPanel(data as SaveLoginPrompt, done) : confirm(data as Overlays['confirm'], done);
-    prompt = { ...surface, token: 0, prompt: id };
+    // This one comes by itself at startup, so it must not catch what is being typed.
+    prompt = { ...surface, focus: surface.focus && kind !== 'default', token: 0, prompt: id };
   }
   refresh();
 });
