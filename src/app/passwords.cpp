@@ -192,6 +192,180 @@ bool Passwords::ChangeMaster(HWND owner) {
   return d.Run(owner) == PasswordDialog::Result::Done;
 }
 
+// ---- Filling
+
+static BrowserWindow* WindowOf(HWND hwnd) {
+  for (auto& w : app().windows())
+    if (w->hwnd() == hwnd) return w.get();
+  return nullptr;
+}
+
+void Passwords::StartFill(BrowserWindow* window, const json& anchor, bool direct) {
+  Tab* tab = window->active();
+  if (!tab || !tab->agent()) return window->Toast("There is no login form here");
+  if (tab->SecurityState() == "certificate")
+    return window->Toast("Prospect does not fill logins on pages with certificate errors");
+  if (tab->agent()->forms() == PageAgent::Forms::OtherSite)
+    return window->Toast("The login form belongs to another site, so Prospect does not fill it");
+  if (tab->agent()->forms() != PageAgent::Forms::Usable || tab->LoginPageOrigin().empty())
+    return window->Toast("There is no login form here");
+  if (!vault_->exists()) return window->Command("passwords");
+  HWND hwnd = window->hwnd();
+  WhenUnlocked(hwnd, [this, hwnd, id = tab->id(), anchor, direct](bool ok) {
+    // Unlocking takes a while, so the page is looked at again from the start.
+    BrowserWindow* w = WindowOf(hwnd);
+    Tab* t = w ? w->active() : nullptr;
+    if (!ok || !t || t->id() != id || !t->agent()) return;
+    t->agent()->Targets([this, hwnd, id, anchor, direct](std::vector<PageAgent::Target> targets) {
+      BrowserWindow* here = WindowOf(hwnd);
+      if (!here) return;
+      if (targets.empty()) return here->Toast("There is no login form here");
+      Choose(hwnd, id, targets.front(), anchor, direct);
+    });
+  });
+}
+
+void Passwords::Choose(HWND hwnd, int tab_id, const PageAgent::Target& target, const json& anchor, bool direct) {
+  BrowserWindow* window = WindowOf(hwnd);
+  if (!window || !unlocked()) return;
+  std::vector<const Login*> matches;
+  for (auto& l : vault_->logins())
+    if (LoginMatches(l.origin, l.siblings, target.origin, app().suffixes())) matches.push_back(&l);
+  std::sort(matches.begin(), matches.end(), [&](const Login* a, const Login* b) {
+    return std::pair(a->origin == target.origin, a->used) > std::pair(b->origin == target.origin, b->used);
+  });
+  if (direct && matches.size() == 1) return Fill(hwnd, tab_id, target, matches[0]->id);
+  json items = json::array();
+  for (auto* l : matches) items.push_back({{"id", l->id}, {"title", l->title}, {"username", l->username}, {"origin", l->origin}});
+  window->ChooseLogin({{"origin", target.origin}, {"items", items}, {"anchor", anchor}},
+                      [this, hwnd, tab_id, target](const json& choice) {
+                        BrowserWindow* w = WindowOf(hwnd);
+                        if (!w || !choice.is_string()) return;
+                        if (choice == "manage") w->Command("passwords");
+                        else Fill(hwnd, tab_id, target, choice);
+                      });
+}
+
+// Everything is checked again here, right before the secret leaves: the tab, the page's origin as
+// the browser process reports it, the match, and in the page once more by the agent. `target`
+// names one document, so if that is gone the call fails and nothing else receives it.
+void Passwords::Fill(HWND hwnd, int tab_id, const PageAgent::Target& target, const std::string& id) {
+  BrowserWindow* window = WindowOf(hwnd);
+  Tab* tab = window ? window->active() : nullptr;
+  if (!tab || tab->id() != tab_id || !tab->agent() || !unlocked()) return;
+  const Login* login = vault_->Find(id);
+  if (!login) return;
+  if (tab->LoginPageOrigin() != target.origin ||
+      !LoginMatches(login->origin, login->siblings, target.origin, app().suffixes()))
+    return window->Toast("The page changed, so nothing was filled");
+  last_activity_ = NowMs();
+  // A step that asks for the name only gets the name only.
+  SecureBytes username = target.username ? SecureBytes::Copy(login->username) : SecureBytes();
+  SecureBytes password = target.password ? vault_->Password(id) : SecureBytes();
+  tab->agent()->Fill(target, username, password, [this, hwnd, id](bool name, bool secret) {
+    BrowserWindow* w = WindowOf(hwnd);
+    if (!name && !secret) {
+      if (w) w->Toast("The page changed, so nothing was filled");
+      return;
+    }
+    if (unlocked()) vault_->Used(id, NowMs());
+  });
+}
+
+// ---- Offering to save
+
+static constexpr int64_t kLoginMemoryMs = 5 * 60000;
+
+const Login* Passwords::Known(const std::string& origin, std::string_view username) const {
+  for (auto& l : vault_->logins())
+    if (l.origin == origin && l.username == username) return &l;
+  return nullptr;
+}
+
+void Passwords::NameTyped(Tab* tab, const std::string& origin, SecureBytes username) {
+  if (tab->window()->is_private()) return;
+  tab->typed_name = SentLogin{origin, std::move(username), {}, NowMs()};
+}
+
+void Passwords::LoginSent(Tab* tab, const std::string& origin, SecureBytes username, SecureBytes password) {
+  // The agent does not report anything from private windows; this is the second lock on that door.
+  if (tab->window()->is_private() || !app().settings().offer_passwords) return;
+  if (app().storage().Permission(origin, "passwords") == false) return;
+  // A click on the button and the submit it causes both report the same login.
+  if (username.empty() && tab->sent_login && tab->sent_login->origin == origin && tab->sent_login->password.Equals(password))
+    username = std::move(tab->sent_login->username);
+  if (username.empty() && tab->typed_name && tab->typed_name->origin == origin && NowMs() - tab->typed_name->time < kLoginMemoryMs)
+    username = std::move(tab->typed_name->username);  // from the step before
+  tab->typed_name.reset();
+  tab->sent_login = SentLogin{origin, std::move(username), std::move(password), NowMs(), tab->document()};
+  PageSettled(tab);
+}
+
+// Asks a little later, when the page has had time to show whether the login worked: a page that
+// still wants a password was not satisfied with this one.
+void Passwords::PageSettled(Tab* tab) {
+  if (!tab->sent_login) return;
+  std::weak_ptr<Tab> weak = tab->weak_from_this();
+  app().After(900, [this, weak, time = tab->sent_login->time] {
+    auto t = weak.lock();
+    if (!t || !t->sent_login || t->sent_login->time != time || t->loading() || !t->agent()) return;
+    if (NowMs() - time > kLoginMemoryMs) return t->sent_login.reset();
+    if (t->agent()->password_visible()) {
+      if (t->document() != t->sent_login->document) t->sent_login.reset();
+      return;
+    }
+    Offer(t.get());
+  });
+}
+
+void Passwords::Offer(Tab* tab) {
+  auto login = std::make_shared<SentLogin>(std::move(*tab->sent_login));
+  tab->sent_login.reset();
+  bool update = false;
+  if (unlocked()) {
+    const Login* known = Known(login->origin, login->username.view());
+    if (known && vault_->Password(known->id).Equals(login->password)) return;
+    update = known != nullptr;
+    if (login->username.empty())
+      for (auto& l : vault_->logins())
+        if (l.origin == login->origin && vault_->Password(l.id).Equals(login->password)) return;
+  }
+  HWND hwnd = tab->window()->hwnd();
+  tab->window()->AskSaveLogin(
+      tab, {{"origin", login->origin}, {"username", std::string(login->username.view())}, {"update", update}},
+      [this, hwnd, login](const json& answer) {
+        if (!answer.is_object()) return;
+        if (answer.value("never", false)) return app().storage().SetPermission(login->origin, "passwords", false);
+        std::string username = answer.at("username");
+        WhenUnlocked(hwnd, [this, hwnd, login, username](bool ok) {
+          if (ok) Store(hwnd, login, username);
+          else if (BrowserWindow* w = WindowOf(hwnd)) w->Toast("The password was not saved");
+        });
+      });
+}
+
+void Passwords::Store(HWND hwnd, std::shared_ptr<SentLogin> login, const std::string& username) {
+  const Login* known = Known(login->origin, username);
+  LoginChange change;
+  if (known) {
+    change.id = known->id;
+    change.fields = *known;
+  } else {
+    change.fields = {login->origin, HostOf(login->origin), username};
+  }
+  change.password = std::move(login->password);
+  std::vector<LoginChange> changes;
+  changes.push_back(std::move(change));
+  std::string result = known ? "Password updated" : "Password saved";
+  try {
+    vault_->Apply(std::move(changes));
+  } catch (const std::exception& e) {
+    result = e.what();
+  }
+  Changed();
+  if (BrowserWindow* w = WindowOf(hwnd)) w->Toast(result);
+}
+
 // ---- Requests from the manager page
 
 json Passwords::Describe(const Login& l) {

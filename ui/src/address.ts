@@ -20,9 +20,10 @@ const input = h('input', {
 const shown = h('span', { class: 'shown ellipsis', aria: { hidden: 'true' } });
 const zoom = h('button', { type: 'button', class: 'text-button', title: 'Reset zoom (Ctrl+0)', onclick: command('zoom-reset') });
 const popups = iconButton('popup', 'Popups were blocked', () => void showPopups());
+const login = iconButton('key', 'Fill in a login (Ctrl+Shift+L)', () => fillLogin(false));
 const shield = h('button', { type: 'button', class: 'text-button' });
 const star = iconButton('bookmark', 'Bookmark this page (Ctrl+D)', () => void bookmarkPage());
-const address = h('div', { id: 'address' }, security, h('div', { class: 'field-area' }, input, shown), zoom, popups, shield, star);
+const address = h('div', { id: 'address' }, security, h('div', { class: 'field-area' }, input, shown), zoom, login, popups, shield, star);
 
 const bar = h('span', { class: 'bar', hidden: true }, h('i'));
 const downloads = iconButton('download', 'Downloads (Ctrl+J)', openDownloads);
@@ -100,6 +101,7 @@ export function renderAddress(tab: Tab): void {
   zoom.hidden = !web || Math.abs(tab.zoom - 1) < 0.005;
   zoom.textContent = `${Math.round(tab.zoom * 100)}%`;
   popups.hidden = !web || !tab.blockedPopups;
+  login.hidden = !web || tab.login === 'none';
   shield.hidden = !web || !hostOf(tab.url);
   shield.replaceChildren(icon('shield'), h('span', {}, tab.shield ? String(tab.blocked) : 'Off'));
   shield.title = tab.shield ? `${tab.blocked} ads and trackers blocked` : 'Blocking is off for this site';
@@ -113,6 +115,11 @@ export function renderAddress(tab: Tab): void {
   const { active, progress } = model.summary;
   bar.hidden = !active;
   (bar.firstElementChild as HTMLElement).style.scale = `${progress < 0 ? 1 : progress} 1`;
+}
+
+// Native code decides what may be filled, and where; this only says where to put the list.
+function fillLogin(direct: boolean): void {
+  send({ type: 'fillLogin', anchor: rectOf(login.hidden ? address : login), direct });
 }
 
 async function bookmarkPage(): Promise<void> {
@@ -293,7 +300,8 @@ export function addressCommand(name: string): void {
     if (name === 'focus-search') input.value = '? ';
     if (name === 'focus-search') input.setSelectionRange(2, 2);
     else input.select();
-  } else if (name === 'bookmark-page') void bookmarkPage();
+  } else if (name === 'fill-login') fillLogin(true);
+  else if (name === 'bookmark-page') void bookmarkPage();
   else if (name === 'bookmark-all') void bookmarkAll();
 }
 

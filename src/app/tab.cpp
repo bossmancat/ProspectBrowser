@@ -432,7 +432,7 @@ void Tab::Attach() {
         self->hung_ = false;
         self->error_status_ = 0;
         if (self->page_ == Page::Crash) self->pending_url_ = uri;
-        self->window_->DropPrompts(self->id_);
+        self->window_->DropPrompts(self->id_, false);
         self->Changed();
       }),
       &token);
@@ -611,10 +611,17 @@ void Tab::AttachAgent(std::function<void()> ready) {
     return self ? self->LoginPageOrigin() : std::string();
   };
   events.fields = [weak] {
-    if (auto self = weak.lock()) self->Changed();
+    auto self = weak.lock();
+    if (!self) return;
+    self->Changed();
+    app().passwords().PageSettled(self.get());
   };
-  events.username = [](const std::string&, SecureBytes) {};
-  events.login = [](const std::string&, SecureBytes, SecureBytes) {};
+  events.username = [weak](const std::string& origin, SecureBytes username) {
+    if (auto self = weak.lock()) app().passwords().NameTyped(self.get(), origin, std::move(username));
+  };
+  events.login = [weak](const std::string& origin, SecureBytes username, SecureBytes password) {
+    if (auto self = weak.lock()) app().passwords().LoginSent(self.get(), origin, std::move(username), std::move(password));
+  };
   agent_ = std::make_shared<PageAgent>(std::move(events));
   agent_->Attach(web_.Get(), !window_->is_private(), std::move(ready));
 }
@@ -675,6 +682,7 @@ void Tab::OnContentLoading(bool error_page) {
 void Tab::OnNavigationCompleted(bool success, int status, int http_status) {
   loading_ = false;
   bool failed_document = error_status_ == -1;
+  if (!failed_document) app().passwords().PageSettled(this);
   if (success || (http_status != 0 && !failed_document)) {
     Changed();
     return;

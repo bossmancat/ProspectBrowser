@@ -1,8 +1,8 @@
 import { on, send } from './bridge.js';
 import { art, type Child, h, moveFocus } from './dom.js';
 import { icon, siteIcon, type IconName } from './icons.js';
-import { downloadsPanel, permissionPanel, shieldPanel, sitePanel } from './panels.js';
-import type { FormField, MenuItem, Overlays, PermissionPrompt, PixelRect, Rect } from './protocol.js';
+import { downloadsPanel, loginsPanel, permissionPanel, saveLoginPanel, shieldPanel, sitePanel } from './panels.js';
+import type { FormField, MenuItem, Overlays, PermissionPrompt, PixelRect, Rect, SaveLoginPrompt } from './protocol.js';
 
 // This document covers the whole window but native code shows only the part taken by `panel`,
 // so everything outside it stays with the page below.
@@ -114,7 +114,7 @@ on('open', ({ token, kind, data }) => {
   const done = (value: unknown) => finish(token, value);
   const build: { [K in keyof Overlays]: (d: Overlays[K], done: (value: unknown) => void) => Surface } = {
     menu, suggest, form, confirm, toast,
-    site: sitePanel, shield: shieldPanel, downloads: downloadsPanel,
+    site: sitePanel, shield: shieldPanel, downloads: downloadsPanel, logins: loginsPanel,
   };
   const surface = (build[kind] as (d: unknown, done: (value: unknown) => void) => Surface)(data, done);
   // Replacing the suggestion list in place avoids a flicker on every keystroke.
@@ -135,7 +135,8 @@ on('prompt', ({ id, kind, data }) => {
       refresh();
       send({ type: 'promptResult', id, value });
     };
-    const surface = kind === 'permission' ? permissionPanel(data as PermissionPrompt, done) : confirm(data as Overlays['confirm'], done);
+    const surface = kind === 'permission' ? permissionPanel(data as PermissionPrompt, done)
+      : kind === 'login' ? saveLoginPanel(data as SaveLoginPrompt, done) : confirm(data as Overlays['confirm'], done);
     prompt = { ...surface, token: 0, prompt: id };
   }
   refresh();

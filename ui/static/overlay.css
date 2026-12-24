@@ -83,3 +83,9 @@ html, body { background: transparent; }
 
 .toast { display: flex; align-items: center; gap: 12px; padding: 0 20px 0 12px; min-height: 48px; white-space: nowrap; }
 .toast .art { height: 44px; align-self: end; }
+
+.logins { display: grid; max-height: 320px; overflow: auto; }
+.login-choice { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 8px; text-align: left; }
+.login-choice:hover, .login-choice:focus { background: var(--raised); }
+.login-choice .names { display: grid; min-width: 0; line-height: 18px; }
+.origin { overflow-wrap: anywhere; font-weight: 600; }

@@ -251,6 +251,12 @@ export interface Overlays {
   shield: { anchor: Rect };
   downloads: { anchor: Rect };
   toast: { text: string };
+  logins: { origin: string; items: { id: string; title: string; username: string; origin: string }[]; anchor: Rect };
+}
+export interface SaveLoginPrompt {
+  origin: string;
+  username: string;
+  update: boolean;
 }
 export interface PermissionPrompt {
   origin: string;
@@ -294,6 +300,7 @@ export type Outgoing =
   | { type: 'tabAction'; id: number; action: string }
   | { type: 'minimize' | 'maximize' | 'close' }
   | { type: 'find'; text: string; backwards?: boolean }
+  | { type: 'fillLogin'; anchor: Rect; direct: boolean }
   | { type: 'findClose' | 'focusPage' | 'closeOverlay' | 'proceed' }
   | { type: 'overlay'; tag: number; kind: keyof Overlays; data: unknown }
   // from the overlay

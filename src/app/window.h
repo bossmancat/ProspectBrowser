@@ -47,7 +47,11 @@ class BrowserWindow {
                      std::function<void(std::optional<bool>)> done);
   void ShowPageMenu(Tab* tab, ICoreWebView2ContextMenuRequestedEventArgs* args);
   void ShowUnresponsive(Tab* tab);
-  void DropPrompts(int tab_id);
+  void DropPrompts(int tab_id, bool closing);
+  void Toast(const std::string& text);
+  void ChooseLogin(const json& data, std::function<void(const json&)> done);
+  // Stays while the page navigates, because logging in usually does. Gone after a minute.
+  void AskSaveLogin(Tab* tab, const json& data, std::function<void(const json&)> done);
   void HideFromCapture(bool hide);  // while a password is on the screen
 
   // Broadcasts from the app
@@ -65,6 +69,7 @@ class BrowserWindow {
     std::string kind;
     json data;
     std::function<void(const json&)> done;
+    bool stays = false;  // through navigations
   };
   enum class FocusTarget { Ui, Page };
 
@@ -100,7 +105,6 @@ class BrowserWindow {
   void HideOverlay();
   int AddPrompt(int tab, const std::string& kind, json data, std::function<void(const json&)> done);
   void RefreshPrompt();
-  void Toast(const std::string& text);
   void ReopenClosed();
   void MoveTab(int id, int index);
   void SetPinned(int id, bool pinned);

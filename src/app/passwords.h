@@ -3,12 +3,22 @@
 #include <functional>
 
 #include "app/common.h"
+#include "app/page_agent.h"
 #include "core/vault.h"
 
 namespace prospect {
 
 class BrowserWindow;
+class Tab;
 class UiView;
+
+// A login the user has just sent off, until it is clear whether to offer saving it.
+struct SentLogin {
+  std::string origin;
+  SecureBytes username, password;
+  int64_t time = 0;
+  uint64_t document = 0;  // of the tab, when it was sent
+};
 
 // The password vault as the rest of the browser sees it: unlocking and locking, the manager's
 // requests, and everything that takes a secret out of the vault.
@@ -18,6 +28,14 @@ class Passwords {
   json State();
   bool unlocked() const { return vault_ && vault_->unlocked(); }
   void Lock();
+  // The user asked for a login to be filled into the active tab. `anchor` is where the list of
+  // choices goes. With `direct`, a single match is filled without showing the list.
+  void StartFill(BrowserWindow* window, const json& anchor, bool direct);
+  // From the tabs. The page took part in all of this, so it only ever leads to a question.
+  void NameTyped(Tab* tab, const std::string& origin, SecureBytes username);
+  void LoginSent(Tab* tab, const std::string& origin, SecureBytes username, SecureBytes password);
+  void PageSettled(Tab* tab);  // it finished loading, or its forms changed
+
   void Handle(BrowserWindow* window, UiView& from, int id, const std::string& method, const json& params);
 
  private:
@@ -36,6 +54,12 @@ class Passwords {
   bool ChangeMaster(HWND owner);
   void Failed();
   int WaitMs() const;
+
+  void Choose(HWND hwnd, int tab_id, const PageAgent::Target& target, const json& anchor, bool direct);
+  void Fill(HWND hwnd, int tab_id, const PageAgent::Target& target, const std::string& id);
+  void Offer(Tab* tab);
+  void Store(HWND hwnd, std::shared_ptr<SentLogin> login, const std::string& username);
+  const Login* Known(const std::string& origin, std::string_view username) const;
 
   json List();
   json Describe(const Login& login);

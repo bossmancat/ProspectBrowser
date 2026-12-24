@@ -57,7 +57,7 @@ export class Browser {
   }
   async start(...args) {
     this.process = spawn(this.exe, [`--data-dir=${this.profile}`, ...args], {
-      env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${this.port}` }, stdio: 'ignore',
+      env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${this.port} --host-resolver-rules="MAP *.prospect-test.com 127.0.0.1"` }, stdio: 'ignore',
     });
     this.exited = new Promise(resolve => this.process.on('exit', code => resolve(code)));
     this.ui = await this.target('prospect.invalid/index.html');
@@ -88,6 +88,15 @@ export class Browser {
   }
   async openTab(text) { await this.command('new-tab'); await sleep(150); return this.go(text); }
   panel() { return this.overlay.eval('document.querySelector(".panel")?.innerText ?? ""'); }
+  // Input the page cannot tell from a keyboard and a mouse (isTrusted is true).
+  async type(page, selector, text) {
+    await page.eval(`document.querySelector(${JSON.stringify(selector)}).focus()`);
+    await page.call('Input.insertText', { text });
+  }
+  async click(page, selector) {
+    const [x, y] = await page.eval(`(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ['mousePressed', 'mouseReleased']) await page.call('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
+  }
   clickPanel(label) {
     return this.overlay.eval(`(() => { const b = [...document.querySelectorAll('.panel button')].find(b => b.innerText.includes(${JSON.stringify(label)}) || b.title.includes(${JSON.stringify(label)}));
       if (!b) throw new Error('no button ${label}'); b.click(); return true; })()`, true);

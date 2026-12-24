@@ -56,6 +56,8 @@ void BrowserWindow::OnUiMessage(const json& m) {
     Close(false);
   } else if (type == "find") {
     FindInPage(m);
+  } else if (type == "fillLogin") {
+    app().passwords().StartFill(this, m.at("anchor"), m.at("direct"));
   } else if (type == "findClose") {
     StopFind();
     focus_ = FocusTarget::Page;

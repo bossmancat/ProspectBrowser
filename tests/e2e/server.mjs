@@ -1,5 +1,7 @@
 // Pages and files for the end-to-end tests. "localhost" and "127.0.0.1" act as two sites.
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 
 const login = (inner = '', extra = '') => `<title>Login</title><form id=f action=/welcome method=post>
   <input id=u name=username autocomplete=username><input id=p type=password name=password autocomplete=current-password>${inner}
@@ -8,7 +10,32 @@ const login = (inner = '', extra = '') => `<title>Login</title><form id=f action
 const pages = {
   '/login': login(),
   '/welcome': '<title>Welcome</title><p>You are in.</p>',
+  '/login-wrong': login().replace('/welcome', '/login-again'),
   '/login-again': login('', '<p>Wrong password</p>'),
+  '/step1': '<title>Step 1</title><form action=/step2><input id=u type=email name=identifier autocomplete=username><button id=go>Next</button></form>',
+  '/step2': '<title>Step 2</title><form action=/welcome method=post><input id=p type=password name=password><button id=go>Log in</button></form>',
+  // A page that keeps its own copy of each value, the way React does, and never navigates.
+  '/spa': `<title>App</title><div id=root></div><script>
+    const state = { u: '', p: '' }; window.state = state;
+    const root = document.getElementById('root');
+    const track = (e, key) => {
+      const real = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+      let seen = ''; // React's value tracker: a change that this copy already knows is no change
+      Object.defineProperty(e, 'value', { get() { return real.get.call(this); }, set(v) { seen = v; real.set.call(this, v); }, configurable: true });
+      root.addEventListener('input', event => { if (event.target === e && e.value !== seen) { seen = e.value; state[key] = e.value; } });
+    };
+    const show = () => {
+      root.innerHTML = '<input id=u name=email type=email><input id=p type=password><div role=button id=go>Log in</div>';
+      track(document.getElementById('u'), 'u'); track(document.getElementById('p'), 'p');
+      document.getElementById('go').onclick = async () => { await fetch('/second'); state.sent = state.u + '/' + state.p; root.innerHTML = '<h1>Dashboard</h1>'; history.pushState({}, '', '/spa?in'); };
+    };
+    show();
+  </script>`,
+  // Notes everything that ever arrives, and pulls the password field away while the name is filled.
+  '/greedy': `<title>Greedy</title><form><input id=u name=username autocomplete=username><input id=p type=password></form><script>
+    window.got = []; for (const t of ['message', 'input', 'change', 'focus', 'keydown', 'submit']) addEventListener(t, e => got.push([t, e.target.id, e.target.value, e.data]), true);
+    document.getElementById('u').addEventListener('input', () => { document.getElementById('p').style.opacity = 0; });
+  </script>`,
   // Everything a page can reach has been replaced before the form exists. Calls from `decide` are
   // left out: that is the script in tab.cpp that picks a background color, in the page's own world.
   '/tampered': `<title>Tampered</title><script>
@@ -53,7 +80,7 @@ const pages = {
 
 export function serve() {
   const seen = [];
-  const server = createServer((request, response) => {
+  const handle = (request, response) => {
     const url = new URL(request.url, 'http://x');
     // /frame?http://other/login puts any page into a frame.
     if (url.pathname === '/frame') {
@@ -91,6 +118,9 @@ export function serve() {
       return response.on('close', () => clearInterval(timer));
     }
     return response.writeHead(204).end();
-  });
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve({ port: server.address().port, seen, close: () => server.close() })));
+  };
+  const pem = readFileSync(new URL('self-signed.pem', import.meta.url)); // trusted by nobody
+  const servers = [createServer(handle), createSecureServer({ key: pem, cert: pem }, handle)];
+  return Promise.all(servers.map(s => new Promise(resolve => s.listen(0, '127.0.0.1', () => resolve(s.address().port)))))
+    .then(([port, securePort]) => ({ port, securePort, seen, close: () => servers.forEach(s => s.close()) }));
 }

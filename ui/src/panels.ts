@@ -2,7 +2,7 @@ import { on, request, send } from './bridge.js';
 import { art, formatBytes, h, moveFocus } from './dom.js';
 import { icon, iconButton, type IconName } from './icons.js';
 import type { Surface } from './overlay.js';
-import type { Download, DownloadSummary, Overlays, PermissionPrompt, SiteInfo } from './protocol.js';
+import type { Download, DownloadSummary, Overlays, PermissionPrompt, SaveLoginPrompt, SiteInfo } from './protocol.js';
 
 type Done = (value: unknown) => void;
 
@@ -22,7 +22,7 @@ const asks: Record<string, [IconName, string]> = {
   midi: ['music', 'control your MIDI devices'], windows: ['windows', 'manage windows on all your displays'],
 };
 const names: Record<string, string> = {
-  camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', popups: 'Popups', clipboard: 'Clipboard',
+  camera: 'Camera', microphone: 'Microphone', location: 'Location', notifications: 'Notifications', popups: 'Popups', passwords: 'Offer to save passwords', clipboard: 'Clipboard',
   downloads: 'Several downloads', files: 'Edit files', fonts: 'Fonts', midi: 'MIDI devices', windows: 'Manage windows',
 };
 
@@ -39,6 +39,45 @@ export function permissionPanel({ origin, kind, private: inPrivate }: Permission
     if (event.key === 'Escape') done(null);
   });
   // No focus grab: a page could time its request to catch a key press meant for something else.
+  return { element, focus: false, place: 'top-left' };
+}
+
+// ---- Logins
+
+export function loginsPanel({ origin, items, anchor }: Overlays['logins'], done: Done): Surface {
+  const list = h('div', { class: 'logins', aria: { role: 'group', label: 'Saved logins' } }, ...items.map(item =>
+    h('button', { type: 'button', class: 'login-choice', onclick: () => done(item.id) }, icon('key'),
+      h('span', { class: 'names' }, h('span', { class: 'ellipsis' }, item.username || 'No user name'),
+        h('span', { class: 'muted ellipsis' }, item.origin === origin ? item.title : `Saved for ${item.origin}`)))));
+  list.onkeydown = event => {
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    moveFocus([...list.querySelectorAll('button')], document.activeElement, step);
+  };
+  const element = h('div', { class: 'panel info', aria: { role: 'dialog', label: 'Fill in a login' } },
+    h('div', { class: 'title' }, h('div', {}, h('h1', {}, items.length ? 'Fill in a login' : 'No saved login'), h('p', { class: 'muted ellipsis' }, origin)), art('helmet_small')),
+    items.length ? list : h('p', { class: 'muted' }, 'Nothing is saved for exactly this address.'),
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'button', onclick: () => done('manage') }, 'All passwords')));
+  return { element, anchor, align: 'right', focus: true };
+}
+
+export function saveLoginPanel({ origin, username, update }: SaveLoginPrompt, done: Done): Surface {
+  const name = h('input', { class: 'field', type: 'text', value: username, spellcheck: false, autocomplete: 'off' });
+  const title = update ? 'Update the saved password?' : 'Save this password?';
+  const element = h('form', { class: 'panel dialog', aria: { role: 'alertdialog', label: `${title} ${origin}` }, onsubmit: (event: SubmitEvent) => {
+    event.preventDefault();
+    done({ username: name.value });
+  } },
+    h('div', { class: 'title' }, h('div', {}, h('h1', {}, title), h('p', { class: 'origin' }, origin)), art('helmet_small')),
+    h('label', {}, h('span', { class: 'muted' }, 'User name'), name),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'button start', onclick: () => done({ never: true }) }, 'Never for this site'),
+      h('button', { type: 'button', class: 'button', onclick: () => done(null) }, 'Not now'),
+      h('button', { type: 'submit', class: 'button primary' }, update ? 'Update' : 'Save')));
+  element.addEventListener('keydown', event => {
+    if (event.key === 'Escape') done(null);
+  });
   return { element, focus: false, place: 'top-left' };
 }
 

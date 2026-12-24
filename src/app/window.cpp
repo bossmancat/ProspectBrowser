@@ -547,7 +547,7 @@ void BrowserWindow::CloseTab(int id, bool remember) {
     closed.push_back({{index, tab->ToSession()}});
     if (closed.size() > 50) closed.erase(closed.begin());
   }
-  DropPrompts(id);
+  DropPrompts(id, true);
   if (id == active_) {
     // Prefer a sibling opened from the same page, then the opener, then the right neighbour.
     int next = index + 1 < (int)tabs_.size() ? index + 1 : index - 1;
@@ -811,10 +811,10 @@ void BrowserWindow::RefreshPrompt() {
   overlay_->Post({{"type", "prompt"}, {"id", id}, {"kind", show ? show->kind : ""}, {"data", show ? show->data : json()}});
 }
 
-void BrowserWindow::DropPrompts(int tab_id) {
+void BrowserWindow::DropPrompts(int tab_id, bool closing) {
   std::vector<Prompt> dropped;
   for (auto it = prompts_.begin(); it != prompts_.end();) {
-    if (it->tab == tab_id) {
+    if (it->tab == tab_id && (closing || !it->stays)) {
       dropped.push_back(std::move(*it));
       it = prompts_.erase(it);
     } else {
@@ -836,6 +836,22 @@ void BrowserWindow::AskPermission(Tab* tab, const std::string& origin, const std
               else app().storage().SetPermission(origin, kind, allowed);
               done(allowed);
             });
+}
+
+void BrowserWindow::ChooseLogin(const json& data, std::function<void(const json&)> done) {
+  OpenOverlay("logins", data, std::move(done));
+}
+
+void BrowserWindow::AskSaveLogin(Tab* tab, const json& data, std::function<void(const json&)> done) {
+  std::erase_if(prompts_, [&](Prompt& p) { return p.tab == tab->id() && p.kind == "login"; });
+  prompts_.push_back({next_prompt_++, tab->id(), "login", data, std::move(done), true});
+  int id = prompts_.back().id;
+  RefreshPrompt();
+  app().After(60000, [this, id, hwnd = hwnd_] {
+    if (!Alive(hwnd, this)) return;
+    std::erase_if(prompts_, [&](Prompt& p) { return p.id == id; });
+    RefreshPrompt();
+  });
 }
 
 void BrowserWindow::HideFromCapture(bool hide) {
@@ -907,6 +923,7 @@ bool BrowserWindow::OnKey(const KeyPress& k, bool from_page) {
       case 'I': case 'J': case 'C': command = "devtools"; break;
       case VK_DELETE: command = "clear-data"; break;
       case VK_OEM_PLUS: command = "zoom-in"; repeats = true; break;
+      case 'L': command = "fill-login"; break;
     }
   } else if (k.alt) {
     switch (k.key) {

@@ -3,7 +3,7 @@
 #include <vector>
 
 #include "app/common.h"
-#include "app/page_agent.h"
+#include "app/passwords.h"
 #include "core/session.h"
 
 namespace prospect {
@@ -40,6 +40,9 @@ class Tab : public std::enable_shared_from_this<Tab> {
   // The origin that logins may be used on right now, from the browser process, or "".
   std::string LoginPageOrigin() const;
   PageAgent* agent() const { return agent_.get(); }
+  BrowserWindow* window() const { return window_; }
+  uint64_t document() const { return document_; }
+  bool loading() const { return loading_; }
   json ToJson() const;
   SessionTab ToSession() const;
 
@@ -72,6 +75,7 @@ class Tab : public std::enable_shared_from_this<Tab> {
   bool transient = false;  // opened by a link: goes away again if it only starts a download
   int opener = 0;  // id of the tab that opened this one
   int64_t last_active = 0;
+  std::optional<SentLogin> typed_name, sent_login;  // see Passwords
 
  private:
   void Create();

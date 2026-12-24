@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Browser, sleep, until } from './browser.mjs';
 import { serve } from './server.mjs';
-import { hostileTests, vaultTests } from './vault.mjs';
+import { fillTests, hostileTests, vaultTests } from './vault.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const exe = resolve(process.argv[2] ?? join(root, 'build/release/ProspectBrowser.exe'));
@@ -380,6 +380,7 @@ test('30 tabs stay responsive', async b => {
 });
 
 hostileTests(test, { A, B });
+fillTests(test, { A, B, server });
 vaultTests(test, { A, B, server });
 
 let failed = 0;
@@ -395,7 +396,7 @@ for (const [index, { name, run }] of tests.entries()) {
     console.log(`ok    ${name}`);
   } catch (error) {
     failed++;
-    console.log(`FAIL  ${name}\n      ${String(error.stack ?? error).split('\n').slice(0, 6).join('\n      ')}`);
+    console.log(`FAIL  ${name} (browser ${browser.process.exitCode === null ? 'still running' : `ended with code ${browser.process.exitCode}`})\n      ${String(error.stack ?? error).split('\n').slice(0, 6).join('\n      ')}`);
   }
   browser.kill();
   await sleep(2000);

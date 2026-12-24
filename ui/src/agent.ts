@@ -118,7 +118,7 @@ interface World {
     scheduled = false;
     const { username, password } = find();
     const state = `fields:${username ? 1 : 0}${password ? 1 : 0}`;
-    if (state === last || (last === '' && state === 'fields:00')) return;
+    if (state === last) return; // the first one always goes out: native code has looked already
     last = state;
     notify(state);
   }

@@ -157,6 +157,256 @@ export function hostileTests(test, { A, B }) {
   });
 }
 
+const values = page => page.eval(`[...document.querySelectorAll('#u, #p')].map(e => e.value)`);
+const fill = (b, direct = true) => b.send({ type: 'fillLogin', anchor: { x: 300, y: 50, width: 20, height: 20 }, direct });
+const asked = (b, what) => until(`it asks: ${what}`, async () => (await b.panel()).includes(what));
+// Whatever would have happened has had the time to.
+const quiet = async b => { await sleep(2200); assert.doesNotMatch(await b.panel(), /saved? th/i); };
+
+async function logIn(b, page, username, password) {
+  await until('the form is seen', async () => (await b.tab()).login === 'form' || (await b.tab()).security === 'certificate');
+  if (username !== null) await b.type(page, '#u', username);
+  await b.type(page, '#p', password);
+  await b.click(page, '#go');
+}
+
+export function fillTests(test, { A, B, server }) {
+  test('saving: a normal form, then an update, then nothing new', async b => {
+    await createVault(b);
+    await b.go(`${A}/login`);
+    await logIn(b, await b.target('/login'), 'ann', 'first-pass');
+    await asked(b, 'Save this password?');
+    assert.ok((await b.panel()).includes(A)); // the exact origin
+    assert.ok(!(await b.overlay.eval('document.documentElement.outerHTML')).includes('first-pass'));
+    await b.clickPanel('Save');
+    await until('it is stored', async () => (await b.request('vaultList')).length === 1);
+    let [login] = await b.request('vaultList');
+    assert.deepEqual([login.origin, login.username], [A, 'ann']);
+    assert.equal(unhex(await b.request('vaultReveal', { id: login.id, notes: false })), 'first-pass');
+
+    await b.go(`${A}/login`);
+    await logIn(b, await b.target('/login'), 'ann', 'second-pass');
+    await asked(b, 'Update the saved password?');
+    await b.clickPanel('Update');
+    await until('it is updated', async () => unhex(await b.request('vaultReveal', { id: login.id, notes: false })) === 'second-pass');
+    assert.equal((await b.request('vaultList')).length, 1);
+
+    await b.go(`${A}/login`);
+    await logIn(b, await b.target('/login'), 'ann', 'second-pass');
+    await until('it is in', async () => (await b.tab()).title === 'Welcome');
+    await quiet(b);
+  });
+
+  test('saving: with a locked vault, a refused login, and "never"', async b => {
+    await createVault(b);
+    await b.request('vaultLock');
+    await b.go(`${A}/login-wrong`);
+    await logIn(b, await b.target('/login-wrong'), 'ann', 'wrong-pass');
+    await until('the site says no', async () => (await b.tab()).url.endsWith('/login-again'));
+    await quiet(b);
+    await b.go(`${A}/login`);
+    await logIn(b, await b.target('/login'), 'ann', 'right-pass');
+    await asked(b, 'Save this password?');
+    await b.clickPanel('Save');
+    await dialog(b, 'Unlock passwords', [MASTER]);
+    await until('it is stored', async () => (await b.request('vaultList').catch(() => [])).length === 1);
+    await b.go(`${B}/login`);
+    await logIn(b, await b.target('/login'), 'bob', 'x-pass');
+    await asked(b, 'Save this password?');
+    await b.clickPanel('Never for this site');
+    await b.go(`${B}/login`);
+    await logIn(b, await b.target('/login'), 'bob', 'y-pass');
+    await quiet(b);
+    assert.equal((await b.request('vaultList')).length, 1);
+    assert.deepEqual((await b.request('sites')).permissions, [{ origin: B, kind: 'passwords', allowed: false }]);
+  });
+
+  test('filling: nothing on load, one match by shortcut, never submitted', async b => {
+    await createVault(b);
+    const id = await add(b, `${A}/login`, 'ann', 'p"ä\\ss');
+    await b.go(`${A}/login`);
+    const page = await b.target('/login');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await sleep(1200);
+    assert.deepEqual(await values(page), ['', '']);
+    await page.eval(`window.events = []; for (const t of ['input', 'change', 'submit']) addEventListener(t, e => events.push(t + ' ' + e.target.id), true)`);
+    await fill(b);
+    await until('it is filled', async () => (await values(page))[1] !== '');
+    assert.deepEqual(await values(page), ['ann', 'p"ä\\ss']);
+    assert.deepEqual(await page.eval('events'), ['input u', 'change u', 'input p', 'change p']);
+    await sleep(500);
+    assert.equal((await b.tab()).title, 'Login');
+    assert.ok((await b.request('vaultList')).find(l => l.id === id).used > 0);
+  });
+
+  test('filling: a choice of logins, only for the exact origin', async b => {
+    await createVault(b);
+    await add(b, A, 'ann', 'pw-a');
+    await add(b, A, 'zoe', 'pw-z');
+    await add(b, B, 'other-host', 'pw-b');
+    await add(b, 'http://127.0.0.1:1', 'other-port', 'pw-c');
+    await add(b, A.replace('http:', 'https:'), 'https', 'pw-d');
+    await b.go(`${A}/login`);
+    const page = await b.target('/login');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b);
+    await asked(b, 'Fill in a login');
+    const text = await b.panel();
+    assert.ok(text.includes('ann') && text.includes('zoe'));
+    assert.doesNotMatch(text, /other-host|other-port|https\n|pw-/);
+    await b.clickPanel('zoe');
+    await until('it is filled', async () => (await values(page))[1] === 'pw-z');
+    await b.go(`${B.replace(/\d+$/, server.port)}/login`);
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b, false);
+    await asked(b, 'other-host');
+    assert.doesNotMatch(await b.panel(), /ann|zoe/);
+  });
+
+  test('filling: sibling subdomains only when chosen', async b => {
+    const at = name => `http://${name}.prospect-test.com:${server.port}`;
+    await createVault(b);
+    await add(b, at('www'), 'strict', 'pw-1');
+    await add(b, at('login'), 'loose', 'pw-2', { siblings: true });
+    await b.go(`${at('shop')}/login`);
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b, false);
+    await asked(b, 'loose');
+    assert.ok(!(await b.panel()).includes('strict'));
+    assert.ok((await b.panel()).includes(at('login'))); // says where it comes from
+  });
+
+  test('two steps: saved as one login, and each step gets only its part', async b => {
+    await createVault(b);
+    await b.go(`${A}/step1`);
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await b.type(await b.target('/step1'), '#u', 'ann@a.test');
+    await b.click(await b.target('/step1'), '#go');
+    await until('step 2', async () => (await b.tab()).title === 'Step 2');
+    await logIn(b, await b.target('/step2'), null, 'step-pass');
+    await asked(b, 'Save this password?');
+    assert.equal(await b.overlay.eval(`document.querySelector('.panel input').value`), 'ann@a.test');
+    await b.clickPanel('Save');
+    await until('it is stored', async () => (await b.request('vaultList')).length === 1);
+
+    await b.go(`${A}/step1`);
+    const first = await b.target('/step1');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await first.call('Network.enable');
+    await fill(b);
+    await until('the name is filled', async () => (await first.eval(`document.querySelector('#u').value`)) === 'ann@a.test');
+    await b.click(first, '#go');
+    await until('step 2', async () => (await b.tab()).title === 'Step 2' && (await b.tab()).login === 'form');
+    const second = await b.target('/step2');
+    assert.equal(await second.eval(`document.querySelector('#p').value`), '');
+    await fill(b);
+    await until('the password is filled', async () => (await second.eval(`document.querySelector('#p').value`)) === 'step-pass');
+  });
+
+  test('single-page app: the framework notices, and saving works without a navigation', async b => {
+    await createVault(b);
+    await b.go(`${A}/spa`);
+    const page = await b.target('/spa');
+    await logIn(b, page, 'ann@a.test', 'spa-pass');
+    await asked(b, 'Save this password?');
+    await b.clickPanel('Save');
+    await until('it is stored', async () => (await b.request('vaultList')).length === 1);
+    await page.eval('show(); state.u = state.p = ""');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b);
+    await until('the app has both values', async () => (await page.eval('state.u + "/" + state.p')) === 'ann@a.test/spa-pass');
+    assert.equal(await page.eval('state.sent'), 'ann@a.test/spa-pass'); // still the one from before
+  });
+
+  test('hostile: frames of other sites are never filled, same-origin frames are', async b => {
+    await createVault(b);
+    await add(b, A, 'ann', 'pw-a');
+    await add(b, B, 'bob', 'pw-b');
+    await b.go(`${A}/frame?${encodeURIComponent(`${B}/login`)}`);
+    await until('the frame is seen', async () => (await b.tab()).login === 'frame');
+    const foreign = await b.target(`${B.replace('http://', '')}/login`);
+    await fill(b);
+    await sleep(1200);
+    assert.deepEqual(await values(foreign), ['', '']);
+    assert.match(await b.panel(), /belongs to another site/);
+    await b.go(`${A}/frame?${encodeURIComponent(`${A}/login`)}`);
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    const page = await b.target('/frame');
+    await fill(b);
+    await until('it is filled', () => page.eval(`document.querySelector('#i').contentDocument.querySelector('#p').value === 'pw-a'`));
+  });
+
+  test('hostile: a page that changes between choice and fill gets nothing', async b => {
+    await createVault(b);
+    await add(b, A, 'ann', 'pw-a');
+    for (const next of [`${A}/greedy`, `${B}/login`, `${A}/login?again`]) {
+      await b.go(`${A}/login`);
+      await until('the form is seen', async () => (await b.tab()).login === 'form');
+      const page = await b.target('/login');
+      await fill(b, false);
+      await asked(b, 'ann');
+      await page.eval(`location.href = ${JSON.stringify(next)}`);
+      await until('the page changed', async () => { const t = await b.tab(); return t.url === next && !t.loading && t.login === 'form'; });
+      await b.clickPanel('ann').catch(() => {}); // the list may have closed already, which is fine too
+      await sleep(900);
+      assert.deepEqual(await values(await b.target(next.replace('http://', ''))), ['', ''], next);
+    }
+  });
+
+  test('hostile: a field pulled away during the fill, and what the page gets to see', async b => {
+    await createVault(b);
+    await add(b, A, 'ann', 'pw-needle');
+    await add(b, B, 'someone-else', 'pw-other');
+    await b.go(`${A}/greedy`);
+    const page = await b.target('/greedy');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b);
+    await until('the name is filled', async () => (await values(page))[0] === 'ann');
+    await sleep(500);
+    assert.equal((await values(page))[1], '');
+    const got = JSON.stringify(await page.eval('got'));
+    assert.doesNotMatch(got, /needle|someone|other|vault|unlocked|"message"/);
+  });
+
+  test('hostile: no filling or saving on a page with a certificate error', async b => {
+    await createVault(b);
+    const S = `https://localhost:${server.securePort}`;
+    await add(b, S, 'ann', 'pw-a');
+    await b.send({ type: 'submit', text: `${S}/login` });
+    await until('the warning shows', async () => (await b.tab()).page === 'certificate');
+    await b.send({ type: 'proceed' });
+    await until('the page is open', async () => { const t = await b.tab(); return t.page === 'web' && !t.loading; });
+    assert.equal((await b.tab()).security, 'certificate');
+    const page = await b.target('/login');
+    await sleep(800);
+    await fill(b);
+    await sleep(1000);
+    assert.deepEqual(await values(page), ['', '']);
+    assert.match(await b.panel(), /certificate errors/);
+    await logIn(b, page, 'ann', 'typed');
+    await quiet(b);
+  });
+
+  test('private windows fill on request and never offer to save', async b => {
+    await createVault(b);
+    await add(b, A, 'ann', 'pw-a');
+    const known = (await b.list()).map(t => t.id);
+    await b.command('new-private-window');
+    b.ui = await b.target('prospect.invalid/index.html', known);
+    b.overlay = await b.target('prospect.invalid/overlay.html', known);
+    await until('it is private', async () => (await b.state().catch(() => null))?.private);
+    await b.go(`${A}/login`);
+    const page = await b.target('/login');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b);
+    await until('it is filled', async () => (await values(page))[1] === 'pw-a');
+    await b.go(`${B}/login`);
+    await logIn(b, await b.target('/login'), 'bob', 'secret');
+    await until('it is in', async () => (await b.tab()).title === 'Welcome');
+    await quiet(b);
+  });
+}
+
 export function vaultTests(test) {
   test('vault: create, lock, wrong password, unlock', async b => {
     await b.command('passwords');
