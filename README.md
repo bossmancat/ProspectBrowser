@@ -21,13 +21,13 @@ This downloads the pinned dependencies, compiles the UI and the browser, runs th
 
 `.\build.cmd debug` builds with assertions and DevTools for the UI itself.
 
-End-to-end tests start the real browser with a throwaway profile. Windows pop up while they run (about 4 minutes):
+End-to-end tests start the real browser with a throwaway profile. Windows pop up while they run (about 12 minutes). One test uses the clipboard for a minute and puts text back afterwards; another asks Have I Been Pwned about the password "password":
 
 ```powershell
 node tests\e2e\run.mjs
 ```
 
-To finish sooner, run the parts `1/3`, `2/3` and `3/3` in three terminals and `"30 tabs"` afterwards: `node tests\e2e\run.mjs build\release\ProspectBrowser.exe 1/3`.
+To finish sooner, run the parts `1/4` to `4/4` in four terminals and `"30 tabs"` afterwards: `node tests\e2e\run.mjs build\release\ProspectBrowser.exe 1/3`.
 
 ### Command line
 
@@ -51,8 +51,8 @@ main window (HWND)
 
 | Path | Contents |
 | --- | --- |
-| `src/core` | No windows, no engine: address parsing, Public Suffix List, filter engine, SQLite storage, session, settings |
-| `src/app` | `App` (process, profile, windows), `BrowserWindow`, `Tab`, `UiView`, `Downloads` |
+| `src/core` | No windows, no engine: address parsing, Public Suffix List, filter engine, SQLite storage, session, settings, vault, password tools |
+| `src/app` | `App` (process, profile, windows), `BrowserWindow`, `Tab`, `UiView`, `Downloads`, `Passwords`, `PageAgent` |
 | `src/setup` | Installer and uninstaller |
 | `ui` | TypeScript and CSS. `ui.ts` is the main document, `overlay.ts` the overlay |
 | `resources/art` | The two characters, cut out, in two sizes |
@@ -61,7 +61,7 @@ main window (HWND)
 
 ### Data
 
-Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db` (SQLite: history, bookmarks, session, downloads, site choices, icons), `lists` (updated filter lists) and `WebView` (the engine's cookies, cache and storage). A damaged `settings.json` or `profile.db` is renamed to `.bad` and replaced.
+Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db` (SQLite: history, bookmarks, session, downloads, site choices, icons), `vault.db` (the encrypted logins), `lists` (updated filter lists) and `WebView` (the engine's cookies, cache and storage). A damaged `settings.json` or `profile.db` is renamed to `.bad` and replaced.
 
 ## Choices made where the brief was open
 
@@ -75,13 +75,23 @@ Everything is in `%LOCALAPPDATA%\ProspectBrowser`: `settings.json`, `profile.db`
 - **Zoom** is remembered per site.
 - **Pages without a background** get a white canvas once their text turns out to be dark; until then the area stays dark. This avoids white flashes without inverting anything.
 - **SmartScreen is off** by default because it sends visited addresses to Microsoft. It can be turned on in Settings.
-- **Saving passwords and form entries** is off by default and uses the engine's own encrypted store.
+- **The engine's own password saving and form filling** are always off. The vault replaces the first; there is no replacement for the second.
 - **The look** is anime-themed: plum black, sakura pink, polka dots, cat ears on the active tab. The two characters come from pictures supplied by the owner of this project. `tools/cut_out.py` removed their backgrounds and `tools/make_art.py` added the sticker outline. Large figures in page corners hide in small windows.
 - **The installer is part of this repository** (about 400 lines), so no installer toolkit is needed.
 
+## Passwords
+
+Logins are kept in an encrypted vault, opened with a master password or Windows Hello. **A forgotten master password means a lost vault: there is no recovery.** How it works, what it protects against and where it stops is in [SECURITY.md](SECURITY.md). In particular, it cannot protect against malware that runs as you while the vault is unlocked. It has not been audited.
+
+- The key button in the address bar, or Ctrl+Shift+L, fills a login. Nothing is ever filled by itself, and nothing is submitted.
+- Logins belong to one exact address. Each can be allowed on sibling subdomains separately.
+- The vault locks after 10 idle minutes, when Windows locks or sleeps, on exit, and with the lock button. Idle means no input to Prospect, whatever happens in other programs.
+- "Clear browsing data" leaves the vault alone. The uninstaller deletes it only if asked to.
+- If `vault.db` is damaged beyond opening, close Prospect and move the file away. The next start offers a new vault.
+
 ## Network activity
 
-Prospect itself connects only to `easylist.to`, every four days, and this can be turned off. Out of the box the WebView2 engine also contacts Microsoft's configuration and SmartScreen servers. Prospect starts it with `--disable-background-networking`, `--disable-domain-reliability` and `--disable-features=msSmartScreenProtection`. With these, a network log (`--log-net-log`, runtime 150) shows no requests at all on an idle new tab page, and only the site's own requests with a page open.
+Prospect itself connects only to `easylist.to`, every four days, and this can be turned off. If the breach check is turned on and started by hand, it also asks `api.pwnedpasswords.com`, sending five characters of each password's SHA-1 hash. Out of the box the WebView2 engine also contacts Microsoft's configuration and SmartScreen servers. Prospect starts it with `--disable-background-networking`, `--disable-domain-reliability` and `--disable-features=msSmartScreenProtection`. With these, a network log (`--log-net-log`, runtime 150) shows no requests at all on an idle new tab page, and only the site's own requests with a page open.
 
 Microsoft does not guarantee browser flags across runtime versions, and Windows' own "Diagnostic data" setting still governs what WebView2 reports as part of Windows.
 
@@ -95,13 +105,14 @@ Microsoft does not guarantee browser flags across runtime versions, and Windows'
 - **HSTS sites** with certificate errors can be bypassed like others; WebView2 does not say which sites use HSTS.
 - **`view-source:`** tabs show the plain address in the address bar.
 - **Files and links cannot be dropped** on the tab strip or toolbar. Dropping on pages works.
-- **No** extensions, sync, tab tear-off, or password list.
+- **No** extensions, sync or tab tear-off.
 - **The executables are not signed**, so Windows may warn when the installer is downloaded and run.
 
 ## Not verified
 
 - Moving between monitors with different scaling. The code handles `WM_DPICHANGED`, but there was only one display to test on.
 - Completing a sign-in through an OAuth popup. The flow was followed to Google's sign-in form, with the opener link intact.
+- Windows Hello for the vault. The test computer has no Hello set up, so only the code around it was tested.
 - Real camera, microphone and location input. Prompts and remembered choices were tested, without devices.
 - Touch, pen, screen readers and high-contrast mode.
 - A PC without the WebView2 Runtime, and Arm64.

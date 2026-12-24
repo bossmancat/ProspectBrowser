@@ -143,6 +143,7 @@ export interface Login {
   siblings: boolean;
   weak: boolean;
   reused: boolean;
+  breached: number; // times seen in known breaches, if that was checked
   notes: boolean;
   created: number;
   modified: number;
@@ -152,6 +153,18 @@ export interface VaultState {
   exists: boolean;
   unlocked: boolean;
   damaged: number;
+  helloAvailable: boolean;
+  hello: boolean; // only known while unlocked
+}
+export interface ImportPreview {
+  file: string;
+  path: string;
+  plain: boolean;
+  rows: { title: string; url: string; username: string; kind: 'new' | 'duplicate' | 'conflict' | 'invalid' }[]; // the first 500
+  new: number;
+  duplicate: number;
+  conflict: number;
+  invalid: number;
 }
 // One secret, in hexadecimal, so that native code can cut it out of a message without parsing it.
 export interface Secret {
@@ -215,6 +228,12 @@ export interface Requests {
   vaultGenerate: [GeneratorOptions, Secret];
   vaultChangeMaster: [Record<string, never>, boolean];
   vaultRotate: [Record<string, never>, boolean];
+  vaultHello: [{ on: boolean }, boolean];
+  vaultImport: [Record<string, never>, ImportPreview | null];
+  vaultImportCommit: [{ conflicts: 'skip' | 'replace' | 'both' }, number];
+  vaultImportCancel: [Record<string, never>, boolean];
+  vaultExport: [{ plain: boolean }, boolean];
+  vaultBreaches: [Record<string, never>, number];
 }
 
 // ---- Overlay contents

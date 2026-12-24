@@ -52,6 +52,19 @@ export function settingsPage(): Page {
     return setting(title, text, control);
   }
 
+  const helloText = h('span', {});
+  const helloSwitch = h('button', { type: 'button', class: 'switch', aria: { role: 'switch' }, onclick: () => {
+    helloSwitch.disabled = true;
+    void request('vaultHello', { on: !model.vault.hello }).catch((e: Error) => { helloText.textContent = e.message; }).finally(() => { helloSwitch.disabled = false; });
+  } });
+  const helloRow = setting('Unlock with Windows Hello', helloText, helloSwitch);
+  updates.push(() => {
+    helloSwitch.setAttribute('aria-checked', String(model.vault.hello));
+    helloSwitch.disabled = !model.vault.unlocked || !model.vault.helloAvailable;
+    helloText.textContent = !model.vault.helloAvailable ? 'Windows Hello is not set up on this computer.'
+      : model.vault.unlocked ? 'Asks for your face, fingerprint or PIN each time. The master password always works too.' : 'Unlock the vault to change this.';
+  });
+
   // ---- Search
   const engine = h('select', { onchange: () => void set({ searchEngine: engine.value }) });
   const custom = h('input', { class: 'field wide', type: 'url', placeholder: 'https://example.com/search?q=%s', spellcheck: false });
@@ -164,6 +177,8 @@ export function settingsPage(): Page {
         { value: '1', label: 'After 1 minute' }, { value: '5', label: 'After 5 minutes' }, { value: '10', label: 'After 10 minutes' },
         { value: '30', label: 'After 30 minutes' }, { value: '60', label: 'After 1 hour' }, { value: '240', label: 'After 4 hours' },
       ], 'The vault also locks when Windows is locked or goes to sleep, and when Prospect closes.', Number),
+      helloRow,
+      toggle('breachCheck', 'Allow checking for known breaches', 'Adds a check to the passwords page. It asks Have I Been Pwned about the first five characters of each password\u2019s SHA-1 hash, never about the password.'),
       vaultRow('Master password', 'Changing it does not touch the saved logins.', 'Change', 'vaultChangeMaster'),
       vaultRow('Vault key', 'Encrypts every login again with a new key.', 'Replace', 'vaultRotate')),
     section('Permissions',
@@ -173,7 +188,7 @@ export function settingsPage(): Page {
     section('Downloads', folderRow, toggle('askDownload', 'Ask where to save each file')),
     section('Clear data', h('div', { class: 'clear' }, h('label', { class: 'check' }, 'Time range', range), ...boxes.map(b => b.element),
       h('div', { class: 'actions' }, clear, result))),
-    section('About', h('div', { class: 'duo' }, art('helmet'), art('cat')), versions, h('p', { class: 'muted' }, 'Prospect sends no telemetry. Filter lists by the EasyList authors, CC BY-SA 3.0. Public Suffix List by Mozilla, MPL 2.0.')));
+    section('About', h('div', { class: 'duo' }, art('helmet'), art('cat')), versions, h('p', { class: 'muted' }, 'Prospect sends no telemetry. Filter lists by the EasyList authors, CC BY-SA 3.0. Public Suffix List by Mozilla, MPL 2.0. Passphrase words by the Electronic Frontier Foundation, CC BY 3.0 US.')));
 
   let folderShown: string | null = null;
   return {

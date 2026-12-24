@@ -150,7 +150,7 @@ int RunUninstaller(const std::wstring& command_line) {
     dialog.pszWindowTitle = kName;
     dialog.pszMainInstruction = L"Uninstall Prospect Browser?";
     dialog.pszContent = L"If it is running, it will be closed.";
-    dialog.pszVerificationText = L"Also delete my history, bookmarks, cookies and settings";
+    dialog.pszVerificationText = L"Also delete my saved passwords, history, bookmarks, cookies and settings. Passwords cannot be recovered.";
     dialog.dwCommonButtons = TDCBF_CANCEL_BUTTON;
     dialog.pButtons = buttons;
     dialog.cButtons = 1;

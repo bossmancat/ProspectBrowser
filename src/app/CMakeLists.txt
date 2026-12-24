@@ -51,11 +51,11 @@ set_source_files_properties(${CMAKE_SOURCE_DIR}/resources/app.rc PROPERTIES
   OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/resources/prospect.ico;${CMAKE_SOURCE_DIR}/resources/app.manifest")
 add_executable(ProspectBrowser WIN32
   main.cpp app.cpp window.cpp window_messages.cpp tab.cpp downloads.cpp
-  page_agent.cpp passwords.cpp password_dialog.cpp ui_view.cpp resources.cpp
+  hello.cpp net.cpp page_agent.cpp passwords.cpp password_files.cpp password_dialog.cpp ui_view.cpp resources.cpp
   ${CMAKE_SOURCE_DIR}/src/setup/install.cpp
   ${CMAKE_SOURCE_DIR}/resources/app.rc ${CMAKE_BINARY_DIR}/ui_files.rc)
 target_compile_options(ProspectBrowser PRIVATE $<$<COMPILE_LANGUAGE:CXX>:/bigobj>)
 target_link_libraries(ProspectBrowser PRIVATE core webview2_sdk
-  dcomp dwmapi shlwapi uiautomationcore winhttp wtsapi32 comctl32 propsys ole32 oleaut32 shell32 user32 gdi32 advapi32 version)
+  dcomp dwmapi shlwapi uiautomationcore winhttp wtsapi32 bcrypt runtimeobject comctl32 propsys ole32 oleaut32 shell32 user32 gdi32 advapi32 version)
 target_link_options(ProspectBrowser PRIVATE /MANIFEST:NO)
 set_target_properties(ProspectBrowser PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})

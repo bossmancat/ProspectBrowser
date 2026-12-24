@@ -3,11 +3,11 @@
 #include <WebView2EnvironmentOptions.h>
 #include <shellapi.h>
 #include <shlobj.h>
-#include <winhttp.h>
 
 #include <algorithm>
 #include <fstream>
 
+#include "app/net.h"
 #include "app/resources.h"
 
 namespace prospect {
@@ -495,35 +495,6 @@ json App::FilterInfo() {
           {"updating", filters_updating_}};
 }
 
-static bool Download(const wchar_t* host, const wchar_t* path, std::string& out) {
-  struct Handle {
-    HINTERNET h;
-    ~Handle() {
-      if (h) WinHttpCloseHandle(h);
-    }
-  };
-  Handle session{WinHttpOpen(L"ProspectBrowser", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
-  if (!session.h) return false;
-  WinHttpSetTimeouts(session.h, 15000, 15000, 15000, 30000);
-  Handle connection{WinHttpConnect(session.h, host, INTERNET_DEFAULT_HTTPS_PORT, 0)};
-  if (!connection.h) return false;
-  Handle request{WinHttpOpenRequest(connection.h, L"GET", path, nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)};
-  DWORD decode = WINHTTP_DECOMPRESSION_FLAG_ALL;
-  if (request.h) WinHttpSetOption(request.h, WINHTTP_OPTION_DECOMPRESSION, &decode, sizeof decode);
-  if (!request.h || !WinHttpSendRequest(request.h, nullptr, 0, nullptr, 0, 0, 0) || !WinHttpReceiveResponse(request.h, nullptr))
-    return false;
-  DWORD status = 0, size = sizeof status;
-  WinHttpQueryHeaders(request.h, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr, &status, &size, nullptr);
-  if (status != 200) return false;
-  char buffer[65536];
-  for (DWORD read = 0;; ) {
-    if (!WinHttpReadData(request.h, buffer, sizeof buffer, &read)) return false;
-    if (!read) return true;
-    out.append(buffer, read);
-    if (out.size() > 32u << 20) return false;
-  }
-}
-
 void App::UpdateFilters(std::function<void(bool)> done) {
   if (filters_updating_) {
     if (done) done(false);
@@ -537,7 +508,7 @@ void App::UpdateFilters(std::function<void(bool)> done) {
     for (const wchar_t* name : {L"easylist.txt", L"easyprivacy.txt"}) {
       std::string text;
       // Never replace a good list with an error page or a truncated file.
-      if (!Download(L"easylist.to", (std::wstring(L"/easylist/") + name).c_str(), text) || !text.starts_with("[Adblock") ||
+      if (!Download(L"easylist.to", std::wstring(L"/easylist/") + name, nullptr, text) || !text.starts_with("[Adblock") ||
           text.size() < 200000) {
         ok = false;
         continue;

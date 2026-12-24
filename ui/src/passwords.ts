@@ -4,7 +4,7 @@ import { art, h, hostOf } from './dom.js';
 import { icon, iconButton, siteIcon } from './icons.js';
 import { rectOf } from './menus.js';
 import type { Page } from './pages.js';
-import type { Login } from './protocol.js';
+import type { ImportPreview, Login } from './protocol.js';
 import { fromHex, generator, hideSecret, showSecret, toHex } from './secrets.js';
 import { model } from './ui.js';
 
@@ -81,10 +81,58 @@ function drawManager(): { element: HTMLElement; refresh(): void } {
   async function showMore(): Promise<void> {
     const choice = await openOverlay('menu', {
       anchor: rectOf(more),
-      items: [{ id: 'generator', label: 'Password generator', icon: 'dice' }, { separator: true }, { id: 'settings', label: 'Password settings', icon: 'settings' }],
+      items: [
+        { id: 'generator', label: 'Password generator', icon: 'dice' },
+        ...(model.settings?.breachCheck ? [{ id: 'breaches', label: 'Check for known breaches', icon: 'shield' }] : []),
+        { separator: true },
+        { id: 'import', label: 'Import', icon: 'import' },
+        { id: 'export', label: 'Export encrypted', icon: 'export' },
+        { id: 'export-plain', label: 'Export without encryption', icon: 'warning' },
+        { separator: true },
+        { id: 'settings', label: 'Password settings', icon: 'settings' },
+      ],
     });
     if (choice === 'generator') showGenerator();
     else if (choice === 'settings') send({ type: 'command', name: 'settings' });
+    else if (choice === 'import') {
+      say('');
+      await request('vaultImport', {}).then(preview => preview && showImport(preview), failed);
+    } else if (choice === 'export' || choice === 'export-plain') {
+      const plain = choice === 'export-plain';
+      await request('vaultExport', { plain }).then(done => {
+        if (done) say(plain ? 'Exported. The file is not protected: delete it as soon as it has done its job.' : 'Exported. The file opens only with the password you chose.');
+      }, failed);
+    } else if (choice === 'breaches') {
+      say('Checking. Only the first five characters of each password\u2019s SHA-1 hash are sent.');
+      await request('vaultBreaches', {}).then(found => say(found ? `${found} of your passwords ${found === 1 ? 'is' : 'are'} known from breaches. Change them.` : 'None of your passwords is known from a breach.'), failed);
+    }
+  }
+
+  function showImport(preview: ImportPreview): void {
+    editing = true;
+    const kinds = { new: 'New', duplicate: 'Already saved', conflict: 'Other password', invalid: 'Not usable' };
+    const conflicts = h('select', {}, h('option', { value: 'skip' }, 'Keep the saved ones'), h('option', { value: 'replace' }, 'Replace them'), h('option', { value: 'both' }, 'Keep both'));
+    const cancel = async () => {
+      await request('vaultImportCancel', {}).catch(() => {});
+      back();
+    };
+    const commit = async () => {
+      try {
+        const count = await request('vaultImportCommit', { conflicts: conflicts.value as 'skip' });
+        back();
+        say(`${count} ${count === 1 ? 'login' : 'logins'} imported.` + (preview.plain ? ` ${preview.path} still holds these passwords for anyone to read. Delete it now and empty the recycle bin.` : ''));
+      } catch (error) {
+        back();
+        failed(error);
+      }
+    };
+    body.replaceChildren(h('section', { class: 'import' }, h('h2', {}, `Import from ${preview.file}`),
+      h('p', {}, `${preview.new} new, ${preview.duplicate} already saved, ${preview.conflict} with another password, ${preview.invalid} not usable.`),
+      preview.conflict ? h('label', { class: 'check' }, 'Logins that are saved with another password', conflicts) : null,
+      preview.plain ? h('p', { class: 'bad' }, 'This file is not encrypted. Delete it after the import, and empty the recycle bin.') : null,
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'button primary', onclick: () => void commit() }, 'Import'), h('button', { type: 'button', class: 'button', onclick: () => void cancel() }, 'Cancel')),
+      h('div', { class: 'list' }, ...preview.rows.map(r => h('div', { class: 'row' }, h('span', { class: 'ellipsis' }, r.title || r.url || 'No name'), h('span', { class: 'muted ellipsis' }, r.username),
+        h('span', { class: r.kind === 'invalid' || r.kind === 'conflict' ? 'flag' : 'muted kind' }, kinds[r.kind]))))));
   }
 
   function back(): void {
@@ -142,6 +190,7 @@ function drawManager(): { element: HTMLElement; refresh(): void } {
     return h('div', { class: 'row login' },
       h('button', { type: 'button', class: 'link', title: login.url, onclick: () => edit(login) },
         siteIcon(image), h('span', { class: 'names' }, h('span', { class: 'ellipsis' }, login.title), h('span', { class: 'muted ellipsis' }, login.username || 'No user name'))),
+      login.breached > 0 && h('span', { class: 'flag', title: `Seen ${login.breached.toLocaleString()} times in known breaches` }, 'Breached'),
       login.weak && h('span', { class: 'flag', title: 'Short, common or repetitive' }, 'Weak'),
       login.reused && h('span', { class: 'flag', title: 'Another login has the same password' }, 'Reused'),
       secret, toggle,

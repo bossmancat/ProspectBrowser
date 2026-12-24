@@ -117,3 +117,8 @@ textarea.field { width: 100%; height: auto; padding: 8px; resize: vertical; }
 .generator input[type='range'] { flex: 1; accent-color: var(--accent); }
 .generator .size { width: 96px; }
 .classes { display: flex; gap: 16px; }
+
+.import { display: grid; gap: 12px; }
+.import h2 { padding: 0; font-size: 16px; }
+.import .row .ellipsis { flex: 1; }
+.import .kind { flex: none; }

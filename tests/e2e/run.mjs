@@ -8,7 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Browser, sleep, until } from './browser.mjs';
 import { serve } from './server.mjs';
-import { fillTests, hostileTests, vaultTests } from './vault.mjs';
+import { fileTests, fillTests, hostileTests, leakTests, vaultTests } from './vault.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const exe = resolve(process.argv[2] ?? join(root, 'build/release/ProspectBrowser.exe'));
@@ -381,6 +381,8 @@ test('30 tabs stay responsive', async b => {
 
 hostileTests(test, { A, B });
 fillTests(test, { A, B, server });
+fileTests(test);
+leakTests(test, { A });
 vaultTests(test, { A, B, server });
 
 let failed = 0;

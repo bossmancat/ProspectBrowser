@@ -16,7 +16,7 @@ export const model = {
   bookmarks: [] as Bookmark[],
   downloads: [] as Download[],
   summary: { active: 0, progress: -1 } as DownloadSummary,
-  vault: { exists: false, unlocked: false, damaged: 0 } as VaultState,
+  vault: { exists: false, unlocked: false, damaged: 0, helloAvailable: false, hello: false } as VaultState,
   vaultVersion: 0, // grows with every change, so that the manager knows when to ask again
   icons: new Map<string, string>(),
 };

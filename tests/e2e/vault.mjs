@@ -1,5 +1,9 @@
 // The password manager in the real browser.
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { sleep, until } from './browser.mjs';
 import { native } from './native.mjs';
 
@@ -407,11 +411,203 @@ export function fillTests(test, { A, B, server }) {
   });
 }
 
+const pickFile = (b, path) => until('the file dialog takes the path', async () => { await sleep(400); return native({ do: 'file', pid: b.process.pid, path }); });
+
+export function fileTests(test) {
+  test('import: preview, duplicates, conflicts, and a reminder', async b => {
+    await createVault(b);
+    await add(b, 'https://a.test', 'ann', 'same');
+    const old = await add(b, 'https://b.test', 'bob', 'old', { notes: 'keep' });
+    const csv = join(b.profile, 'chrome.csv');
+    writeFileSync(csv, 'name,url,username,password,note\n<b>A</b>,https://a.test/x,ann,same,\nB,https://b.test,bob,new,\nC,https://c.test,<i>cat</i>,csv-pass,"a\nb"\nApp,android://x@y/,q,w,\n');
+    let preview = b.request('vaultImport');
+    await pickFile(b, csv);
+    preview = await preview;
+    assert.deepEqual([preview.new, preview.duplicate, preview.conflict, preview.invalid, preview.plain], [1, 1, 1, 1, true]);
+    assert.ok(!JSON.stringify(preview).includes('csv-pass'));
+    assert.equal(await b.request('vaultImportCommit', { conflicts: 'replace' }), 2);
+    const list = await b.request('vaultList');
+    assert.equal(list.length, 3);
+    assert.equal(unhex(await b.request('vaultReveal', { id: old, notes: false })), 'new');
+    assert.equal(unhex(await b.request('vaultReveal', { id: old, notes: true })), 'keep');
+    assert.equal(unhex(await b.request('vaultReveal', { id: list.find(l => l.username === '<i>cat</i>').id, notes: true })), 'a\nb');
+    await assert.rejects(b.request('vaultImportCommit', { conflicts: 'skip' }), /nothing to import/);
+
+    // The same through the page, up to the reminder.
+    writeFileSync(csv, 'url,username,password\nhttps://d.test,<img src=x>,d-pass\n');
+    await b.command('passwords');
+    await until('the page is there', () => b.ui.eval(`!!document.querySelector('#page .passwords [title="More"]')`));
+    await b.ui.eval(`document.querySelector('#page .passwords [title="More"]').click()`);
+    await asked(b, 'Import');
+    await b.clickPanel('Import');
+    await pickFile(b, csv);
+    await until('the preview shows', () => b.ui.eval(`/1 new, 0 already/.test(document.querySelector('#page').innerText)`));
+    assert.equal(await b.ui.eval(`document.querySelectorAll('#page .import img').length`), 0);
+    await b.ui.eval(`document.querySelector('#page .import .primary').click()`);
+    await until('it reminds', () => b.ui.eval(`/Delete it now and empty the recycle bin/.test(document.querySelector('#page').innerText)`));
+  });
+
+  test('export: encrypted by default, and it comes back', async b => {
+    await createVault(b);
+    await add(b, 'https://a.test', 'export-user', 'export-needle');
+    const file = join(b.profile, 'out.prospect-passwords');
+    const done = b.request('vaultExport', { plain: false });
+    await dialog(b, 'Export passwords', ['a password for the file', 'a password for the file']);
+    await pickFile(b, file);
+    assert.equal(await done, true);
+    const bytes = readFileSync(file).toString('latin1');
+    assert.ok(bytes.startsWith('PROSPECT-EXPORT1') && !bytes.includes('export-'));
+    await b.request('vaultDelete', { id: (await b.request('vaultList'))[0].id });
+    const preview = b.request('vaultImport');
+    await pickFile(b, file);
+    await dialog(b, 'Open the export', ['a wrong password here']);
+    await sleep(1800);
+    await dialog(b, 'Open the export', ['a password for the file']);
+    assert.deepEqual([(await preview).new, (await preview).plain], [1, false]);
+    assert.equal(await b.request('vaultImportCommit', { conflicts: 'skip' }), 1);
+    assert.equal((await b.request('vaultList'))[0].username, 'export-user');
+  });
+
+  test('export: plain needs the master password', async b => {
+    await createVault(b);
+    await add(b, 'https://a.test', 'ann', 'plain-pass');
+    const file = join(b.profile, 'out.csv');
+    const refused = b.request('vaultExport', { plain: true });
+    await dialog(b, 'Export without encryption', ['wrong password']);
+    await sleep(1800);
+    await dialog(b, 'Export without encryption', [], 2);
+    assert.equal(await refused, false);
+    assert.equal(existsSync(file), false);
+    const done = b.request('vaultExport', { plain: true });
+    await dialog(b, 'Export without encryption', [MASTER]);
+    await pickFile(b, file);
+    assert.equal(await done, true);
+    assert.match(readFileSync(file, 'utf8'), /"https:\/\/a\.test","ann","plain-pass"/);
+    rmSync(file);
+  });
+
+  test('clipboard: kept out of the history, cleared after 30 seconds if still there', async b => {
+    if (!await native({ do: 'replaceable' })) return console.log('      skipped: the clipboard holds something that could not be put back');
+    await createVault(b);
+    const id = await add(b, 'https://a.test', 'ann', 'clip-pass');
+    const before = await native({ do: 'clipboard' });
+    try {
+      await b.request('vaultCopy', { id, username: false });
+      assert.equal(await native({ do: 'clipboard' }), 'clip-pass');
+      assert.equal(await native({ do: 'excluded' }), true);
+      await native({ do: 'setClipboard', text: 'something else' });
+      await sleep(31500);
+      assert.equal(await native({ do: 'clipboard' }), 'something else'); // not ours any more
+      await b.request('vaultCopy', { id, username: false });
+      await sleep(28000);
+      assert.equal(await native({ do: 'clipboard' }), 'clip-pass');
+      await until('it is cleared', async () => (await native({ do: 'clipboard' })) === '', 5000);
+      await b.request('vaultCopy', { id, username: false });
+      await b.request('vaultLock');
+      assert.equal(await native({ do: 'clipboard' }), '');
+    } finally {
+      await native({ do: 'setClipboard', text: before });
+    }
+  });
+
+  test('generator and breach check', async b => {
+    const options = { words: 0, length: 20, lower: true, upper: true, digits: true, symbols: true };
+    const make = more => b.request('vaultGenerate', { ...options, ...more }).then(unhex);
+    assert.equal((await make()).length, 20); // works without a vault
+    assert.match(await make({ length: 128, symbols: false, upper: false }), /^[a-z0-9]{128}$/);
+    assert.equal((await make({ words: 6 })).split('-').length >= 6, true);
+    await assert.rejects(make({ length: 7 }), /between 8 and 128/);
+    await assert.rejects(make({ lower: false, upper: false, digits: false, symbols: false }), /at least one/);
+    await b.request('vaultHide');
+    await createVault(b);
+    const bad = await add(b, 'https://a.test', 'ann', 'password');
+    await add(b, 'https://b.test', 'bob', await make({ length: 40 }));
+    await assert.rejects(b.request('vaultBreaches'), /turned off/);
+    await b.request('setSettings', { breachCheck: true });
+    assert.equal(await b.request('vaultBreaches'), 1); // asks the real service
+    const found = (await b.request('vaultList')).filter(l => l.breached);
+    assert.deepEqual([found.length, found[0].id, found[0].breached > 1e6], [1, bad, true]);
+  });
+}
+
+// Every way in which a secret might be lying around: as UTF-8, UTF-16, and in the hexadecimal
+// form used between processes, in both of those.
+const forms = secret => [secret, hex(secret)].flatMap(s => [Buffer.from(s, 'utf8'), Buffer.from(s, 'utf16le')]);
+export function traces(path, secrets) {
+  const found = [];
+  const look = file => {
+    let bytes;
+    try { bytes = readFileSync(file); } catch { return; } // held open by the engine
+    for (const [name, secret] of Object.entries(secrets))
+      forms(secret).forEach((form, i) => { if (bytes.includes(form)) found.push(`${name} as ${['UTF-8', 'UTF-16', 'hex', 'hex in UTF-16'][i]} in ${file.slice(path.length)}`); });
+  };
+  const walk = p => { if (statSync(p).isDirectory()) for (const e of readdirSync(p)) walk(join(p, e)); else look(p); };
+  walk(path);
+  return found;
+}
+
+export function leakTests(test, { A }) {
+  test('leaks: canaries put through every feature are nowhere afterwards', async b => {
+    const random = () => randomBytes(12).toString('base64url');
+    const secrets = { master: `Master ${random()} ${random()}`, entry: `entry-${random()}`, typed: `typed-${random()}`, notes: `notes-${random()}`, imported: `imported-${random()}` };
+    const created = b.request('vaultUnlock');
+    await dialog(b, 'Create your password vault', [secrets.master, secrets.master]);
+    await created;
+    const id = await add(b, A, 'ann', secrets.entry, { notes: secrets.notes });
+    await b.request('vaultReveal', { id, notes: false });
+    await b.request('vaultReveal', { id, notes: true });
+    await b.request('vaultHide');
+    await b.go(`${A}/login`);
+    const page = await b.target('/login');
+    await until('the form is seen', async () => (await b.tab()).login === 'form');
+    await fill(b);
+    await until('it is filled', async () => (await values(page))[1] === secrets.entry);
+    await page.eval(`document.querySelector('#u').value = document.querySelector('#p').value = ''`);
+    await logIn(b, page, 'bob', secrets.typed);
+    await asked(b, 'Save this password?');
+    await b.clickPanel('Save');
+    await until('it is stored', async () => (await b.request('vaultList')).length === 2);
+    const csv = join(tmpdir(), `prospect-canary-${process.pid}.csv`);
+    writeFileSync(csv, `url,username,password\nhttps://c.test,cat,${secrets.imported}\n`);
+    const preview = b.request('vaultImport');
+    await pickFile(b, csv);
+    await preview;
+    rmSync(csv);
+    await b.request('vaultImportCommit', { conflicts: 'both' });
+    await assert.rejects(add(b, 'not a site', 'x', secrets.entry), /address/); // error paths too
+    const rotated = b.request('vaultRotate');
+    await dialog(b, 'Replace the vault key', [secrets.master]);
+    await rotated;
+
+    // Dumps as Windows would write them for a crash, of the browser and of the engine.
+    const dump = (name, full) => native({ do: 'dump', pid: b.process.pid, path: join(b.profile, name), full });
+    assert.equal(await dump('unlocked.dmp', false), true);
+    await b.command('new-tab');
+    page.call('Page.crash');
+    await b.request('vaultLock');
+    await sleep(1500);
+    assert.equal(await dump('locked.dmp', false), true);
+    assert.equal(await dump('full.dmp', true), true);
+    await b.quit();
+    await sleep(1200);
+    // The search has to be able to find something: the tab's address is no secret.
+    assert.ok(traces(b.profile, { control: `${A}/login` }).length > 0);
+    const engineDumps = join(b.profile, 'WebView', 'EBWebView', 'Crashpad', 'reports');
+    assert.ok(readdirSync(engineDumps).some(f => f.endsWith('.dmp')), 'the engine wrote a crash dump');
+    const all = traces(b.profile, secrets);
+    const inFull = all.filter(t => t.includes('full.dmp'));
+    if (inFull.length) console.log(`      full memory dump after locking: ${inFull.join('; ')}`);
+    assert.deepEqual(all.filter(t => !t.includes('full.dmp')), []);
+  });
+}
+
 export function vaultTests(test) {
   test('vault: create, lock, wrong password, unlock', async b => {
     await b.command('passwords');
     await until('the page explains the vault', () => b.ui.eval(`/Nobody can reset it/.test(document.querySelector('#page').innerText)`));
     const created = b.request('vaultUnlock');
+    await until('the dialog is open', async () => (await native({ do: 'title', pid: b.process.pid })) !== '');
+    assert.equal(await native({ do: 'affinity', pid: b.process.pid, class: 'ProspectBrowserPassword' }), 0x11); // not in screenshots
     await dialog(b, 'Create your password vault', ['short', 'short']);
     await sleep(300);
     await dialog(b, 'Create your password vault', ['Password2024!', 'Password2024!']); // long enough, but obvious

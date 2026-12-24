@@ -1,9 +1,13 @@
 #pragma once
 #include <filesystem>
 #include <functional>
+#include <map>
 
 #include "app/common.h"
+#include "app/hello.h"
 #include "app/page_agent.h"
+#include "app/password_dialog.h"
+#include "core/login_file.h"
 #include "core/vault.h"
 
 namespace prospect {
@@ -46,12 +50,22 @@ class Passwords {
   };
   // Calls `then` once the vault is open, asking for the master password if necessary.
   void WhenUnlocked(HWND owner, std::function<void(bool)> then);
-  bool AskUnlock(HWND owner);
+  // Windows Hello first if it is on, then the master password; `password_only` skips Hello.
+  void Unlock(HWND owner, bool password_only, std::function<void(bool)> then);
+  PasswordDialog::Result AskUnlock(HWND owner, bool offer_hello);
+  void SwitchHello(HWND owner, bool on, Reply reply);
   bool AskCreate(HWND owner);
   // The master password again, for things worth a second look. Gives the derived key.
   std::optional<SecretKey> AskMaster(HWND owner, const std::wstring& title, const std::wstring& text,
                                      const std::wstring& warning, const std::wstring& accept);
   bool ChangeMaster(HWND owner);
+  // password_files.cpp
+  void Import(HWND owner, Reply reply);
+  json Preview();
+  json CommitImport(const std::string& conflicts);
+  bool Export(HWND owner, bool plain);
+  void CheckBreaches(Reply reply);
+
   void Failed();
   int WaitMs() const;
 
@@ -75,6 +89,12 @@ class Passwords {
   int failures_ = 0;
   int64_t not_before_ = 0;
   uint64_t shown_ = 0;       // counts reveals, so that an old timer does not end a new one
+  bool hello_available_ = false;
+  std::wstring hello_name_;
+  std::vector<ImportRow> import_;  // read but not yet accepted
+  std::wstring import_file_;
+  std::map<std::string, int> breached_;  // times seen, by entry id; forgotten on lock
+  uint64_t breach_run_ = 0;
   DWORD clipboard_ = 0;      // clipboard sequence number after our copy
 };
 

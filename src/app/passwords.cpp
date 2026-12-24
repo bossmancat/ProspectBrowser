@@ -20,11 +20,19 @@ void Passwords::Start(const std::filesystem::path& data, HWND messages) {
   vault_ = std::make_unique<Vault>(data / L"vault.db");
   WTSRegisterSessionNotification(messages, NOTIFY_FOR_THIS_SESSION);
   RegisterSuspendResumeNotification(messages, DEVICE_NOTIFY_WINDOW_HANDLE);
+  // Each profile has a key of its own.
+  std::string folder = Lower(Narrow(data.wstring()));
+  hello_name_ = L"ProspectBrowser vault " + Widen(HashHex(folder.data(), folder.size()));
+  hello::Available([this](bool yes) {
+    hello_available_ = yes;
+    if (yes) Changed();
+  });
   Tick();
 }
 
 json Passwords::State() {
-  return {{"type", "vault"}, {"exists", vault_->exists()}, {"unlocked", unlocked()}, {"damaged", vault_->damaged()}};
+  return {{"type", "vault"}, {"exists", vault_->exists()}, {"unlocked", unlocked()}, {"damaged", vault_->damaged()},
+          {"helloAvailable", hello_available_}, {"hello", unlocked() && vault_->Hello().has_value()}};
 }
 void Passwords::Changed() { app().Broadcast(State()); }
 
@@ -35,6 +43,9 @@ void Passwords::Lock() {
   if (clipboard_) ClearClipboard(clipboard_);
   if (!unlocked()) return;
   vault_->Lock();
+  import_.clear();
+  breached_.clear();
+  breach_run_++;
   shown_++;
   for (auto& w : app().windows()) w->HideFromCapture(false);
   Changed();
@@ -94,13 +105,14 @@ bool Passwords::AskCreate(HWND owner) {
   return d.Run(owner) == PasswordDialog::Result::Done;
 }
 
-bool Passwords::AskUnlock(HWND owner) {
+PasswordDialog::Result Passwords::AskUnlock(HWND owner, bool offer_hello) {
   KdfParams params = vault_->Params();  // refuses unsafe headers before anything is typed
   std::optional<SecretKey> key;
   PasswordDialog d;
   d.title = L"Unlock passwords";
   d.fields = {L"Master password"};
   d.accept = L"Unlock";
+  if (offer_hello) d.alternative = L"Use Windows Hello";
   d.busy = L"Unlocking";
   d.check = [](auto& p) { return p[0].empty() ? std::wstring(L"Enter the master password.") : std::wstring(); };
   d.work = [&](auto& p) { key = DeriveKey(p[0], params); };
@@ -114,25 +126,80 @@ bool Passwords::AskUnlock(HWND owner) {
     }
   };
   d.wait_ms = [this] { return WaitMs(); };
-  return d.Run(owner) == PasswordDialog::Result::Done;
+  return d.Run(owner);
+}
+
+void Passwords::Unlock(HWND owner, bool password_only, std::function<void(bool)> then) {
+  if (!IsWindow(owner)) return then(false);
+  try {
+    if (unlocked()) return then(true);
+    if (!vault_->exists()) return then(AskCreate(owner));
+    std::optional<Vault::HelloWrap> hello;
+    if (hello_available_) hello = vault_->Hello();
+    if (!hello || password_only) {
+      auto result = AskUnlock(owner, hello.has_value());
+      if (result != PasswordDialog::Result::Alternative) return then(result == PasswordDialog::Result::Done);
+    }
+    // Reached with Hello set up. Whatever goes wrong with it, the master password remains.
+    hello::Sign(owner, hello_name_, hello->challenge, [this, owner, then](std::optional<SecretKey> secret, std::string problem) {
+      try {
+        if (secret && !unlocked()) vault_->UnlockWithHello(*secret);
+      } catch (const VaultError& e) {
+        problem = e.what();
+      }
+      if (unlocked()) return then(true);
+      if (!problem.empty()) MessageBoxW(owner, Widen(problem).c_str(), L"Prospect", MB_ICONINFORMATION);
+      Unlock(owner, true, then);
+    });
+  } catch (const VaultError& e) {
+    MessageBoxW(owner, Widen(e.what()).c_str(), L"Prospect", MB_ICONERROR);
+    then(false);
+  }
 }
 
 void Passwords::WhenUnlocked(HWND owner, std::function<void(bool)> then) {
   if (unlocked()) return then(true);
   // Posted, because the dialog runs a message loop of its own.
   app().Post([this, owner, then] {
-    if (!IsWindow(owner)) return then(false);
-    bool ok = unlocked();
+    Unlock(owner, false, [this, then](bool ok) {
+      if (ok) {
+        last_activity_ = NowMs();
+        Changed();
+      }
+      then(ok);
+    });
+  });
+}
+
+void Passwords::SwitchHello(HWND owner, bool on, Reply reply) {
+  if (!on) {
+    vault_->DisableHello();
+    hello::Delete(hello_name_);
+    Changed();
+    return reply.value(true);
+  }
+  app().Post([this, owner, reply] {
     try {
-      if (!ok) ok = vault_->exists() ? AskUnlock(owner) : AskCreate(owner);
-    } catch (const VaultError& e) {
-      MessageBoxW(owner, Widen(e.what()).c_str(), L"Prospect", MB_ICONERROR);
+      auto key = AskMaster(owner, L"Turn on Windows Hello",
+                           L"Afterwards your face, fingerprint or PIN opens the vault on this computer. The master password "
+                           L"keeps working, and you still need it elsewhere.",
+                           L"", L"Continue");
+      if (!key) return reply.value(false);
+    } catch (const std::exception& e) {
+      return reply.fail(e.what());
     }
-    if (ok) {
-      last_activity_ = NowMs();
+    Vault::HelloWrap wrap;
+    RandomBytes(wrap.challenge.data(), wrap.challenge.size());
+    hello::Create(owner, hello_name_, wrap.challenge, [this, wrap, reply](std::optional<SecretKey> secret, std::string problem) {
+      if (!secret) return problem.empty() ? reply.value(false) : reply.fail(problem);
+      try {
+        vault_->EnableHello(wrap, *secret);
+      } catch (const std::exception& e) {
+        return reply.fail(e.what());
+      }
       Changed();
-    }
-    then(ok);
+      reply.value(true);
+    });
   });
 }
 
@@ -371,7 +438,7 @@ void Passwords::Store(HWND hwnd, std::shared_ptr<SentLogin> login, const std::st
 json Passwords::Describe(const Login& l) {
   return {{"id", l.id},           {"title", l.title},       {"url", l.url},   {"origin", l.origin},
           {"username", l.username}, {"siblings", l.siblings}, {"weak", l.weak}, {"reused", l.reused},
-          {"notes", l.has_notes},  {"created", l.created},   {"modified", l.modified}, {"used", l.used}};
+          {"breached", breached_.contains(l.id) ? breached_[l.id] : 0}, {"notes", l.has_notes},  {"created", l.created},   {"modified", l.modified}, {"used", l.used}};
 }
 
 json Passwords::List() {
@@ -405,7 +472,9 @@ std::string Passwords::Save(const json& p, SecureBytes password, SecureBytes not
   if (has_notes) change.notes = std::move(notes);
   std::vector<LoginChange> changes;
   changes.push_back(std::move(change));
-  return vault_->Apply(std::move(changes)).at(0);
+  std::string id = vault_->Apply(std::move(changes)).at(0);
+  if (has_password) breached_.erase(id);  // what was found belonged to the old password
+  return id;
 }
 
 // While a password is on screen, screenshots and recordings show the window as black or not at all.
@@ -512,6 +581,15 @@ void Passwords::Handle(BrowserWindow* window, UiView& from, int id, const std::s
       else Copy(hwnd, vault_->Password(login->id), true);
       return reply.value(true);
     }
+    if (method == "vaultHello") return SwitchHello(hwnd, p.at("on"), reply);
+    if (method == "vaultImport") return app().Post([this, hwnd, reply] { Import(hwnd, reply); });
+    if (method == "vaultImportCommit") return reply.value(CommitImport(p.at("conflicts")));
+    if (method == "vaultImportCancel") {
+      import_.clear();
+      return reply.value(true);
+    }
+    if (method == "vaultExport") return ask([this, hwnd, plain = p.at("plain").get<bool>()] { return Export(hwnd, plain); });
+    if (method == "vaultBreaches") return CheckBreaches(reply);
     if (method == "vaultChangeMaster") return ask([this, hwnd] { return ChangeMaster(hwnd); });
     if (method == "vaultRotate")
       return ask([this, hwnd] {
@@ -520,6 +598,7 @@ void Passwords::Handle(BrowserWindow* window, UiView& from, int id, const std::s
                              L"computer while the vault was open. Windows Hello has to be turned on again afterwards.",
                              L"", L"Replace key");
         if (key) vault_->Rotate(*key);
+        if (key) hello::Delete(hello_name_);
         return key.has_value();
       });
     throw std::invalid_argument("Unknown request.");
